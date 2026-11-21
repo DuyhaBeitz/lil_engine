@@ -185,22 +185,27 @@ void Lil::Editor::SaveEditor(std::string filename) {
 }
 
 void Lil::Editor::LoadScene(std::string filename) {
+    TraceLog(LOG_TRACE, "Loading scene from editor");
     try {
         Lil::SceneManager().LoadScene(filename);
         DropSelectedActor();
         Notify("Loaded file: " + filename);
         m_loaded_scene = filename;
     }
-    catch (const cereal::Exception& e) {
-        Notify(std::string("Failed to load: ") + e.what());
+    catch (const std::exception& e) {
+        std::string msg = std::string("Failed to load: ") + e.what();
+        Notify(msg);
+        TraceLog(LOG_ERROR, msg.c_str());
         return;
     }
 
     try {
         LoadEditor(filename + ".edtr");
     }
-    catch (const cereal::Exception& e) {
-        Notify(std::string("Failed to load editor info: ") + e.what());
+    catch (const std::exception& e) {
+        std::string msg = std::string("Failed to load editor info: ") + e.what();
+        Notify(msg);
+        TraceLog(LOG_ERROR, msg.c_str());
         return;
     }
 }
@@ -210,7 +215,7 @@ void Lil::Editor::SaveScene(std::string filename) {
         Lil::SceneManager().SaveScene(filename);
         Notify("Saved file: " + filename);
     }
-    catch (const cereal::Exception& e) {
+    catch (const std::exception& e) {
         Notify(std::string("Failed to save: ") + e.what());
         return;
     }
@@ -218,7 +223,7 @@ void Lil::Editor::SaveScene(std::string filename) {
     try {
         SaveEditor(filename + ".edtr");
     }
-    catch (const cereal::Exception& e) {
+    catch (const std::exception& e) {
         Notify(std::string("Failed to save editor info: ") + e.what());
         return;
     }
