@@ -11,13 +11,25 @@ struct FontSettings : Reflectable {
     LIL_REFLECTABLE()
     LIL_SERIALIZABLE()
 
-    int fontSize;
+    int fontSize = 64;
+    bool language_codepoints = true; // most common langages
+    bool numbers_codepoints = true;
+    bool special_codepoints = true; // braces, exclamations ect.
+    bool awesome_fa_icons = false;
 };
 LIL_REFLECT(FontSettings, bases<>,
-    field(fontSize)
+    field(fontSize),
+    field(language_codepoints),
+    field(numbers_codepoints),
+    field(special_codepoints),
+    field(awesome_fa_icons)
 )
 LIL_SER_BEGIN(FontSettings)
 LIL_SER_FIELD(fontSize)
+LIL_SER_FIELD(language_codepoints)
+LIL_SER_FIELD(numbers_codepoints)
+LIL_SER_FIELD(special_codepoints)
+LIL_SER_FIELD(awesome_fa_icons)
 LIL_SER_END()
 
 namespace Lil::Assets {
@@ -36,14 +48,14 @@ LIL_ASSET_REF_HASH(Lil::Assets::Font)
 namespace Lil::Assets {
     std::unordered_map<Font, FontSettings>& FontSettingsMap();
 
-    constexpr int default_font_size = 64;
+    const FontSettings default_font_settings{};
 
     ::Font* GetFontData(Font handle);
     bool FontExists(Font handle);
     bool FontSettingsExists(Font handle);
     void FontAdd(Font handle, ::Font& font_data);
-    void FontAdd(Font handle, std::string filename, int fontSize);
-    void FontAdd(std::string filename, int fontSize);
+    void FontAdd(Font handle, std::string filename, FontSettings settings);
+    void FontAdd(std::string filename, FontSettings settings);
     void FontRemove(Font handle);
 
     void UpdateAllFontSettings();
@@ -62,7 +74,7 @@ namespace Lil::Assets {
         LIL_SER_FIELD(font_settings);
         for (auto& [handle, settings] : FontSettingsMap()) {
             if (IsAssetGenerated(handle.Key())) continue;
-            FontAdd(std::string("assets/") + handle.Key(), default_font_size);
+            FontAdd(std::string("assets/") + handle.Key(), settings);
         }
         ApplyAllFontSettings();
     }

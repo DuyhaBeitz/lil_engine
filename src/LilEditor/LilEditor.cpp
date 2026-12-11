@@ -689,7 +689,7 @@ void Lil::Editor::DrawResources() {
         if (ImGui::Button(ICON_FA_PLUS)) {
             std::vector<std::string> paths = BrowseFontDialog();
             for (auto& path : paths) {
-                Lil::Assets::FontAdd(NameFromPath(path), path, Lil::Assets::default_font_size);
+                Lil::Assets::FontAdd(NameFromPath(path), path, Lil::Assets::default_font_settings);
                 CopyAsset(path);
             }
         }
