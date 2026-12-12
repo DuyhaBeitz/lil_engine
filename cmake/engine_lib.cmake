@@ -28,6 +28,7 @@ set(ENGINE_SOURCES
     ${S}/Components/InstancedModelComponent.cpp
     ${S}/Components/LightComponent.cpp
     ${S}/Components/ModelComponent.cpp
+    ${S}/Components/ParticleEmitterComponent.cpp
 
     ${S}/utils/ColliderHelper.cpp
     ${S}/utils/ColorHelper.cpp

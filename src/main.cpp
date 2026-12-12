@@ -7,6 +7,7 @@
 #include "Components/LightComponent.hpp"
 #include "Components/AnimatedModelComponent.hpp"
 #include "Components/InstancedModelComponent.hpp"
+#include "Components/ParticleEmitterComponent.hpp"
 
 #include "LilEngine.hpp"
 #include "LilEditor.hpp"
