@@ -22,6 +22,7 @@ target_include_directories(lil_engine PUBLIC
 find_package(raylib REQUIRED)
 target_link_libraries(lil_engine PUBLIC raylib)
 
+if(BACKEND STREQUAL "Advanced")
 # r3d
 set(R3D_DIR ${CMAKE_SOURCE_DIR}/include/external/r3d-0.11.0)
 find_package(assimp REQUIRED)
@@ -33,6 +34,7 @@ target_link_libraries(lil_engine PUBLIC r3d)
 target_include_directories(lil_engine PUBLIC
     ${R3D_DIR}/include
 )
+endif()
 
 #raylib-gizmo
 add_library(raylib-gizmo STATIC ${CMAKE_SOURCE_DIR}/include/external/raylib-gizmo/raygizmo.c)
