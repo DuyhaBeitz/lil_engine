@@ -5,6 +5,57 @@
 #include <string>
 #include <vector>
 #include <sstream>
+#include <algorithm>
+#include <cctype>
+
+
+// File types accepted by the editor's drag-and-drop importer.
+enum class DroppedFileType {
+    Scene,
+    Model,
+    Texture,
+    Sound,
+    Font,
+    Unsupported
+};
+
+inline DroppedFileType DetectDroppedFileType(const std::string& path) {
+    const std::size_t dot = path.find_last_of('.');
+    if (dot == std::string::npos) return DroppedFileType::Unsupported;
+
+    std::string extension = path.substr(dot);
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    if (extension == ".json") return DroppedFileType::Scene;
+    if (extension == ".glb" || extension == ".gltf") return DroppedFileType::Model;
+    if (extension == ".png" || extension == ".jpg" || extension == ".jpeg")
+        return DroppedFileType::Texture;
+    if (extension == ".wav" || extension == ".ogg" || extension == ".mp3")
+        return DroppedFileType::Sound;
+    if (extension == ".ttf" || extension == ".otf" ||
+        extension == ".fnt" || extension == ".bdf")
+        return DroppedFileType::Font;
+
+    return DroppedFileType::Unsupported;
+}
+
+// Raylib owns the returned file-path list, so copy its paths before unloading it.
+inline std::vector<std::string> CollectDroppedFiles() {
+    std::vector<std::string> paths;
+    if (!IsFileDropped()) return paths;
+
+    FilePathList dropped = LoadDroppedFiles();
+    paths.reserve(dropped.count);
+
+    for (unsigned int i = 0; i < dropped.count; ++i) {
+        if (dropped.paths[i] && dropped.paths[i][0] != '\0')
+            paths.emplace_back(dropped.paths[i]);
+    }
+
+    UnloadDroppedFiles(dropped);
+    return paths;
+}
 
 inline std::vector<std::string> SplitPaths(const char* browse_result) {
     std::vector<std::string> paths;
@@ -40,11 +91,11 @@ inline std::vector<std::string>  BrowseTextureDialog() {
 }
 
 inline std::vector<std::string> BrowseModelDialog() {
-    const char* filters[] = { "*.glb" };
+    const char* filters[] = { "*.glb", "*.gltf" };
     const char* outPath = tinyfd_openFileDialog(
         "Select Model",
         "",
-        1,
+        2,
         filters,
         "Model files",
         1

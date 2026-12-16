@@ -462,6 +462,7 @@ void Lil::Editor::DrawPainter() {
     ImGui::End();
 }
 
+
 void Lil::Editor::Update(float delta_time, float physics_step_time) {
     ImGuiIO& io = ImGui::GetIO();
     if (m_cursor_enabled) io.ConfigFlags = (io.ConfigFlags & ~ImGuiConfigFlags_NoMouseCursorChange) | ImGuiConfigFlags_NavEnableKeyboard;
@@ -471,6 +472,48 @@ void Lil::Editor::Update(float delta_time, float physics_step_time) {
     if (!io.WantTextInput) UpdateViewportCamera();
     Lil::Engine::Get().Update(delta_time, physics_step_time);
     Lil::Environment().Update();
+
+    // Import dropped files by extension. CollectDroppedFiles() copies Raylib's
+    // temporary path list and releases it before asset loading begins.
+    for (const std::string& path : CollectDroppedFiles()) {
+        const std::string assetName = NameFromPath(path);
+
+        switch (DetectDroppedFileType(path)) {
+        case DroppedFileType::Scene:
+            LoadScene(path);
+            break;
+
+        case DroppedFileType::Model:
+            Lil::Assets::ModelAdd(assetName, path);
+            CopyAsset(path);
+            Notify("Imported model: " + assetName);
+            break;
+
+        case DroppedFileType::Texture:
+            Lil::Assets::TextureAdd(assetName, path);
+            CopyAsset(path);
+            Notify("Imported texture: " + assetName);
+            break;
+
+        case DroppedFileType::Sound:
+            Lil::Assets::SoundAdd(assetName, path);
+            CopyAsset(path);
+            Notify("Imported sound: " + assetName);
+            break;
+
+        case DroppedFileType::Font:
+            Lil::Assets::FontAdd(
+                assetName, path, Lil::Assets::default_font_settings);
+            CopyAsset(path);
+            Notify("Imported font: " + assetName);
+            break;
+
+        case DroppedFileType::Unsupported:
+        default:
+            Notify("Unsupported dropped file: " + assetName);
+            break;
+        }
+    }
 
     // typing into a text field: no editor shortcuts
     if (io.WantTextInput) return;
