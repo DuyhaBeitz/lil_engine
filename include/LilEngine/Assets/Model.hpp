@@ -76,7 +76,7 @@ namespace Lil::Assets {
         auto& model_settings = ModelSettingsMap();
         LIL_SER_FIELD(model_settings);
         for (auto& [handle, settings] : ModelSettingsMap()) {
-            if (IsAssetGenerated(handle.Key())) continue;
+            if (!handle.IsSet() || IsAssetGenerated(handle.Key())) continue;
             ModelAdd(handle, AssetPath(handle.Key()));
         }
         ApplyAllModelSettings();

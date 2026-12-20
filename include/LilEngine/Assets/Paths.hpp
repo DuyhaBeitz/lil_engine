@@ -13,6 +13,7 @@ namespace Lil::Assets {
     std::string ImportFile(const std::string& source, const std::string& directory = "");
     std::vector<std::string> ImportFolder(const std::string& source, const std::string& directory = "");
 
-    // Shared by typed Add overloads. Returns the project-local filename.
+    // Typed loaders skip unavailable files. Explicit imports still report errors to the caller.
+    std::string ResolveAssetFile(const std::string& key, const std::string& filename);
     std::string PrepareAsset(const std::string& key, const std::string& filename);
 }

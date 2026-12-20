@@ -107,7 +107,7 @@ namespace Lil::Assets {
         auto& texture_settings = TextureSettingsMap();
         LIL_SER_FIELD(texture_settings);
         for (auto& [handle, settings] : TextureSettingsMap()) {
-            if (IsAssetGenerated(handle.Key())) continue;
+            if (!handle.IsSet() || IsAssetGenerated(handle.Key())) continue;
             TextureAdd(handle, AssetPath(handle.Key()));
         }
         ApplyAllTextureSettings();

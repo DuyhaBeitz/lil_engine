@@ -15,13 +15,18 @@ namespace Lil::Assets {
     static std::unordered_map<Model, LIL3D_Model> models;
 
     void ModelDraw(Model handle, const Vector3& pos, const Quaternion& rot, const Vector3& scale) {
-        LIL3D_DrawModelPro(models.at(handle), Backend::ComposeTransform(pos, rot, scale));
+        if (auto* model = Backend::GetRaylibModel(handle))
+            LIL3D_DrawModelPro(*model, Backend::ComposeTransform(pos, rot, scale));
     }
     BoundingBox ModelAABB(Model handle) {
-        return models.at(handle).aabb;
+        auto* model = Backend::GetRaylibModel(handle);
+        return model ? model->aabb : BoundingBox{};
     }
     RayCollision ModelRaycast(Model handle, const Ray& ray, const Transform& transform) {
-        const LIL3D_Model& model = models.at(handle);
+        // Editor picking also visits components whose model is unset or unavailable.
+        auto it = models.find(handle);
+        if (it == models.end()) return {};
+        const auto& model = it->second;
         const Matrix mx = Backend::ComposeTransform(transform.translation, transform.rotation, transform.scale);
 
         // Broad phase: test the ray against the local-space box
@@ -39,7 +44,7 @@ namespace Lil::Assets {
         if (!best.hit) best = RayCollision{};
         return best;
     }
-    BoundingBox ModelBounds(Model handle) { return models.at(handle).aabb; }
+    BoundingBox ModelBounds(Model handle) { return ModelAABB(handle); }
 
     // lil3d does not infer transparency from the asset. r3d treated materials as opaque unless the
     // asset asked otherwise, and raylib does not expose glTF alphaMode, so be conservative:
@@ -118,11 +123,13 @@ namespace Lil::Assets {
     }
 
     void ModelAddHeightmap(Model handle, Image heightmap_image, const Vector3& scale) {
+        if (!handle.IsSet() || !IsImageValid(heightmap_image)) return;
         StoreModel(handle, HeightmapModel(heightmap_image, scale), {});
     }
 
     void ModelAdd(Model handle, std::string filename) {
-        filename = PrepareAsset(handle.Key(), filename);
+        filename = ResolveAssetFile(handle.Key(), filename);
+        if (filename.empty()) return;
         bool gltf = IsFileExtension(filename.c_str(), ".gltf") || IsFileExtension(filename.c_str(), ".glb");
         std::vector<int> indices;
         int sourceCount = -1;

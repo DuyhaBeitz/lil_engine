@@ -27,11 +27,16 @@ void Heightmap::LayoutUpdate() {
         if (!Lil::Assets::ModelExists(handle)) {
             bool settings_existed = Lil::Assets::ModelSettingsExists(handle);
             Image image = Lil::Assets::GetTextureImage(m_heightmap_texture_key);
+            if (!IsImageValid(image)) return;
             ImageFormat(&image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
             TraceLog(LOG_INFO, "img: %dx%d fmt=%d data=%p", image.width, image.height, image.format, image.data);
             Lil::Assets::ModelAddHeightmap(handle, image, Vector3{1.0f, 1.0f, 1.0f});
-            if (!settings_existed)
-                Lil::Assets::GetModelSettings(handle)->Material(0)->albedo.texture_key = Lil::Assets::Texture(m_heightmap_texture_key);
+            if (!Lil::Assets::ModelExists(handle)) return;
+            if (!settings_existed) {
+                auto* settings = Lil::Assets::GetModelSettings(handle);
+                auto* material = settings ? settings->Material(0) : nullptr;
+                if (material) material->albedo.texture_key = m_heightmap_texture_key;
+            }
             Lil::Assets::ApplyModelSettings(handle);
         }
 
@@ -56,6 +61,8 @@ HeightmapQueryResult Heightmap::QueryAt(float x, float z) {
     if (!Lil::Assets::TextureExists(m_heightmap_texture_key)) return {0};
 
     Image img = Lil::Assets::GetTextureImage(m_heightmap_texture_key);
+
+    if (!IsImageValid(img)) return {0};
 
     // World position -> normalized [0, 1] heightmap coordinates.
     float u = (x - GetPosition().x) / GetScale().x + 0.5f;

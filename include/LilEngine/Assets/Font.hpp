@@ -74,7 +74,7 @@ namespace Lil::Assets {
         auto& font_settings = FontSettingsMap();
         LIL_SER_FIELD(font_settings);
         for (auto& [handle, settings] : FontSettingsMap()) {
-            if (IsAssetGenerated(handle.Key())) continue;
+            if (!handle.IsSet() || IsAssetGenerated(handle.Key())) continue;
             FontAdd(handle, AssetPath(handle.Key()), settings);
         }
     }

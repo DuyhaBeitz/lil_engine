@@ -79,7 +79,13 @@ namespace {
 R3D_Model Lil::Backend::LoadGltf(const std::string& path, R3D_ImportFlags flags,
                                 std::vector<int>& indices, int& materialCount) {
     if (!FileExists(path.c_str())) return {};
-    std::string data = ReadFile(path);
+    std::string data;
+    try {
+        data = ReadFile(path);
+    } catch (const std::runtime_error& e) {
+        TraceLog(LOG_WARNING, "%s", e.what());
+        return {};
+    }
     materialCount = TagMaterials(data);
     if (materialCount < 0) return {};
 
@@ -88,7 +94,7 @@ R3D_Model Lil::Backend::LoadGltf(const std::string& path, R3D_ImportFlags flags,
     auto steps = R3D_GetAssimpFlags(flags) & ~aiProcess_RemoveRedundantMaterials;
     const aiScene* scene = importer.ReadFile(path, steps);
     if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
-        TraceLog(LOG_ERROR, "Failed to import %s: %s", path.c_str(), importer.GetErrorString());
+        TraceLog(LOG_WARNING, "Failed to import %s: %s", path.c_str(), importer.GetErrorString());
         return {};
     }
 

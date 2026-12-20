@@ -1,6 +1,7 @@
 #include "Assets/Paths.hpp"
 #include "utils/NameHelper.hpp"
 
+#include <raylib.h>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -35,7 +36,7 @@ namespace Lil::Assets {
     std::string AssetKey(const std::string& filename) {
         std::string key = LocalKey(filename);
         if (key.empty()) key = NameFromPath(filename);
-        AssetPath(key);
+        if (!key.empty() && key != "None") AssetPath(key);
         return key;
     }
 
@@ -72,6 +73,26 @@ namespace Lil::Assets {
         fs::create_directories(fs::path(dest).parent_path());
         fs::copy_file(filename, dest);
         return dest;
+    }
+
+    std::string ResolveAssetFile(const std::string& key, const std::string& filename) {
+        if (key.empty() || key == "None") return {};
+        try {
+            auto path = PrepareAsset(key, filename);
+#ifndef __ANDROID__
+            // Android opens packaged assets through raylib's file callbacks.
+            if (!FileExists(path.c_str())) {
+                TraceLog(LOG_WARNING, "Missing asset %s", path.c_str());
+                return {};
+            }
+#endif
+            return path;
+        } catch (const std::invalid_argument& e) {
+            TraceLog(LOG_WARNING, "%s", e.what());
+        } catch (const std::runtime_error& e) {
+            TraceLog(LOG_WARNING, "Cannot load %s: %s", key.c_str(), e.what());
+        }
+        return {};
     }
 
     static std::string Join(const std::string& directory, const std::string& name) {

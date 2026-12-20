@@ -25,22 +25,34 @@ void SetSoundPosition(const Camera& listener, Sound sound, const Vector3& positi
 namespace Lil::Assets {
 
     void SoundData::Load(std::string filename) {
-        aliases[0] = LoadSound(filename.c_str());
-        if (!IsSoundValid(aliases[0])) return;
+        if (!IsAudioDeviceReady()) {
+            TraceLog(LOG_WARNING, "Audio unavailable for %s", filename.c_str());
+            return;
+        }
+        auto sound = LoadSound(filename.c_str());
+        if (!IsSoundValid(sound)) {
+            TraceLog(LOG_WARNING, "Cannot load sound %s", filename.c_str());
+            return;
+        }
+        Unload();
+        aliases[0] = sound;
         for (int i = 1; i < ALIASES_PER_SOUND; i++){
             aliases[i] = LoadSoundAlias(aliases[0]);
         }
     }
 
     void SoundData::Unload() {
-        for (int i = 1; i < ALIASES_PER_SOUND; i++)
-            UnloadSoundAlias(aliases[i]);
-        UnloadSound(aliases[0]);
+        for (int i = 1; i < ALIASES_PER_SOUND; i++) {
+            if (IsSoundValid(aliases[i])) UnloadSoundAlias(aliases[i]);
+            aliases[i] = {};
+        }
+        if (IsSoundValid(aliases[0])) UnloadSound(aliases[0]);
+        aliases[0] = {};
     }
 
     void SoundData::Play(float volume, float pitch) {
         for (int i = 0; i < ALIASES_PER_SOUND; i++){
-            if (!IsSoundPlaying(aliases[i])) {
+            if (IsSoundValid(aliases[i]) && !IsSoundPlaying(aliases[i])) {
                 SetSoundVolume(aliases[i], volume * volume_multiplier * Lil::Audio().GetSFXVolume());
                 SetSoundPitch(aliases[i], pitch);
                 PlaySound(aliases[i]);
@@ -50,12 +62,14 @@ namespace Lil::Assets {
     }
 
     void SoundData::Stop() {
-        for (const auto& alias : aliases) StopSound(alias);
+        for (const auto& alias : aliases) {
+            if (IsSoundValid(alias)) StopSound(alias);
+        }
     }
 
     void SoundData::Play3D(const Camera &listener, const Vector3 &position, float maxDist, float volume, float pitch) {
         for (int i = 0; i < ALIASES_PER_SOUND; i++){
-            if (!IsSoundPlaying(aliases[i])) {
+            if (IsSoundValid(aliases[i]) && !IsSoundPlaying(aliases[i])) {
                 SetSoundPosition(listener, aliases[i], position, maxDist, volume * volume_multiplier * Lil::Audio().GetSFXVolume());
                 SetSoundPitch(aliases[i], pitch);
                 PlaySound(aliases[i]);
@@ -65,7 +79,7 @@ namespace Lil::Assets {
     }
 
     void SoundData::PlayContinuous3D(int alias_index, const Camera &listener, const Vector3 &position, float maxDist, float volume, float pitch) {
-        if (alias_index < 0 || alias_index >= ALIASES_PER_SOUND) return;
+        if (alias_index < 0 || alias_index >= ALIASES_PER_SOUND || !IsSoundValid(aliases[alias_index])) return;
         SetSoundPosition(listener, aliases[alias_index], position, maxDist, volume * volume_multiplier * Lil::Audio().GetSFXVolume());
         SetSoundPitch(aliases[alias_index], pitch);
         if (!IsSoundPlaying(aliases[alias_index])) {    
@@ -74,7 +88,7 @@ namespace Lil::Assets {
     }
 
     void SoundData::StopContinuous(int alias_index) {
-        if (alias_index < 0 || alias_index >= ALIASES_PER_SOUND) return;
+        if (alias_index < 0 || alias_index >= ALIASES_PER_SOUND || !IsSoundValid(aliases[alias_index])) return;
         StopSound(aliases[alias_index]);
     }
 
@@ -98,19 +112,25 @@ namespace Lil::Assets {
 
     SoundData *GetSoundData(Sound handle)
     {
-        if (!SoundExists(handle)) return nullptr;
-        return &(sounds.at(handle));
+        auto it = sounds.find(handle);
+        return it == sounds.end() ? nullptr : &it->second;
     }
 
     void SoundAdd(Sound handle, SoundData& sound_data) {
-        if (SoundExists(handle)) GetSoundData(handle)->Unload();
+        if (!handle.IsSet() || !IsSoundValid(sound_data.aliases[0])) return;
+        if (auto* old = GetSoundData(handle)) {
+            if (old->aliases[0].stream.buffer == sound_data.aliases[0].stream.buffer) return;
+            old->Unload();
+        }
         sounds[handle] = sound_data;
-        if (sound_settings.find(handle) == sound_settings.end()) sound_settings[handle] = GenSoundSettings(sounds.at(handle));
+        if (!SoundSettingsExists(handle)) sound_settings[handle] = GenSoundSettings(sound_data);
     }
 
     void SoundAdd(Sound handle, std::string filename) {
+        filename = ResolveAssetFile(handle.Key(), filename);
+        if (filename.empty()) return;
         SoundData sound_data;
-        sound_data.Load(PrepareAsset(handle.Key(), filename));
+        sound_data.Load(filename);
         if (!IsSoundValid(sound_data.aliases[0])) return;
         SoundAdd(handle, sound_data);
     }
@@ -121,8 +141,8 @@ namespace Lil::Assets {
     }
 
     void SoundRemove(Sound handle) {
-        if (SoundExists(handle)) {
-            GetSoundData(handle)->Unload();
+        if (auto* sound = GetSoundData(handle)) {
+            sound->Unload();
             sounds.erase(handle);
         }
     }
@@ -138,17 +158,19 @@ namespace Lil::Assets {
 
     void UpdateAllSoundSettings() {
         for (auto& [handle, settings] : sound_settings) {
-            if (SoundExists(handle)) settings = GenSoundSettings(sounds.at(handle));
+            if (auto* data = GetSoundData(handle)) settings = GenSoundSettings(*data);
         }
     }
     void ApplyAllSoundSettings() {
         for (auto& [handle, settings] : sound_settings) {
-            if (SoundExists(handle)) SoundSettingsApply(settings, sounds.at(handle));
+            if (auto* sound = GetSoundData(handle)) SoundSettingsApply(settings, *sound);
         }
     }
 
     void ApplySoundSettings(Sound handle) {
-        SoundSettingsApply(sound_settings.at(handle), sounds.at(handle));
+        auto* sound = GetSoundData(handle);
+        auto it = sound_settings.find(handle);
+        if (sound && it != sound_settings.end()) SoundSettingsApply(it->second, *sound);
     }
 
     void UnloadAllSounds() {

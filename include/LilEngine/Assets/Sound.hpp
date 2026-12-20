@@ -26,7 +26,7 @@ LIL_SER_END()
 
 namespace Lil::Assets {
     struct SoundData {
-        ::Sound aliases[ALIASES_PER_SOUND];
+        ::Sound aliases[ALIASES_PER_SOUND]{};
         float volume_multiplier = 1.0f;
 
         void Load(std::string filename);
@@ -76,7 +76,7 @@ namespace Lil::Assets {
         auto& sound_settings = SoundSettingsMap();
         LIL_SER_FIELD(sound_settings);
         for (auto& [handle, settings] : SoundSettingsMap()) {
-            if (IsAssetGenerated(handle.Key())) continue;
+            if (!handle.IsSet() || IsAssetGenerated(handle.Key())) continue;
             SoundAdd(handle, AssetPath(handle.Key()));
         }
         ApplyAllSoundSettings();

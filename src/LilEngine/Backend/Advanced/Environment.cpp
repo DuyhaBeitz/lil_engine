@@ -32,9 +32,9 @@ SET(background.color,  background.color);
     SET(background.rotation, background.rotation);
 
     if (sky_changed) {
-        if (Lil::Assets::TextureExists(m_applied_sky)) {
+        Image image = Lil::Assets::GetTextureImage(background.sky_texture);
+        if (IsImageValid(image)) {
             SET(background.color, background.color);
-            Image image = Lil::Assets::GetTextureImage(background.sky_texture);
             R3D_Cubemap cubemap = R3D_LoadCubemapFromImage(image, R3D_CUBEMAP_LAYOUT_AUTO_DETECT);
             SET(background.sky, cubemap);
             SET(ambient.map, R3D_GenAmbientMap(cubemap, R3D_AMBIENT_ILLUMINATION | R3D_AMBIENT_REFLECTION));

@@ -366,7 +366,10 @@ static bool DrawAssetKeyField(const std::string& name, Handle* value,
     ImGui::PushStyleColor(ImGuiCol_FrameBg, Lil::UIStyle::COLOR_COMBO_BG);
     ImGui::PushID(value);
     bool changed = false;
-    if (ImGui::BeginCombo(("##" + name).c_str(), value->Key().c_str(), ImGuiComboFlags_HeightLarge)) {
+    // Let paths extend beyond a narrow inspector without exceeding the viewport.
+    float width = std::min(32 * ImGui::GetFontSize(), ImGui::GetWindowViewport()->WorkSize.x * 0.85f);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(FLT_MAX, FLT_MAX));
+    if (ImGui::BeginCombo(("##" + name).c_str(), value->Key().c_str())) {
         // Only one combo is open at a time. Sort once per opening, then
         // filter the snapshot as the user types.
         static char search[256] = {};
@@ -404,10 +407,18 @@ static bool DrawAssetKeyField(const std::string& name, Handle* value,
                 for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
                     const auto& key = keys[matches[i]];
                     bool selected = key == value->Key();
+                    float available = ImGui::GetContentRegionAvail().x;
                     if (ImGui::Selectable(key.c_str(), selected)) {
                         changed = !selected;
                         *value = Handle(key);
                         ImGui::CloseCurrentPopup();
+                    }
+                    if (ImGui::IsItemHovered() && ImGui::CalcTextSize(key.c_str()).x > available &&
+                        ImGui::BeginTooltip()) {
+                        ImGui::PushTextWrapPos(width);
+                        ImGui::TextUnformatted(key.c_str());
+                        ImGui::PopTextWrapPos();
+                        ImGui::EndTooltip();
                     }
                 }
             }

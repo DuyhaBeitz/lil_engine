@@ -14,12 +14,18 @@ namespace Lil::Assets {
     static std::unordered_map<Model, R3D_Model> models;
 
     void ModelDraw(Model handle, const Vector3& pos, const Quaternion& rot, const Vector3& scale) {
-        R3D_DrawModelEx(models.at(handle), pos, rot, scale);
+        if (auto* model = Backend::R3DModel(handle))
+            R3D_DrawModelEx(*model, pos, rot, scale);
     }
     BoundingBox ModelAABB(Model handle) {
-        return models.at(handle).aabb;
+        auto* model = Backend::R3DModel(handle);
+        return model ? model->aabb : BoundingBox{};
     }
     RayCollision ModelRaycast(Model handle, const Ray& ray, const Transform& transform) {
+        // Editor picking also visits components whose model is unset or unavailable.
+        auto it = models.find(handle);
+        if (it == models.end()) return {};
+        const auto& model = it->second;
         const Vector3& s = transform.scale;
         const Matrix matScale = MatrixScale(s.x, s.y, s.z);
         float angle;
@@ -28,7 +34,6 @@ namespace Lil::Assets {
         const Matrix matTranslation = MatrixTranslate(p.x, p.y, p.z);
         const Matrix mx = MatrixMultiply(MatrixMultiply(matScale, matRotation), matTranslation);
 
-        R3D_Model& model = models.at(handle);
         // Broad phase: test the ray against the local-space box
         const Matrix inv = MatrixInvert(mx);
         const Vector3 o = Vector3Transform(ray.position, inv);
@@ -37,7 +42,7 @@ namespace Lil::Assets {
 
         return R3D_RaycastModel(ray, model, mx);
     }
-    BoundingBox ModelBounds(Model handle) { return models.at(handle).aabb; }
+    BoundingBox ModelBounds(Model handle) { return ModelAABB(handle); }
 
     bool ModelExists(Model handle) {
         return models.contains(handle);
@@ -59,11 +64,13 @@ namespace Lil::Assets {
     }
 
     void ModelAddHeightmap(Model handle, Image heightmap_image, const Vector3& scale) {
+        if (!handle.IsSet() || !IsImageValid(heightmap_image)) return;
         StoreModel(handle, HeightmapModel(heightmap_image, scale), {});
     }
 
     void ModelAdd(Model handle, std::string filename) {
-        filename = PrepareAsset(handle.Key(), filename);
+        filename = ResolveAssetFile(handle.Key(), filename);
+        if (filename.empty()) return;
         bool gltf = IsFileExtension(filename.c_str(), ".gltf") || IsFileExtension(filename.c_str(), ".glb");
         std::vector<int> indices;
         int sourceCount = -1;

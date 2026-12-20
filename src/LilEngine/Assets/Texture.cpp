@@ -22,8 +22,8 @@ namespace Lil::Assets {
     }
 
     Texture2D *GetTextureData(Texture handle) {
-        if (!TextureExists(handle)) return nullptr;
-        return &(textures.at(handle));
+        auto it = textures.find(handle);
+        return it == textures.end() ? nullptr : &it->second;
     }
 
     Texture HandleFromTextureData(Texture2D texture_data) {
@@ -38,17 +38,23 @@ namespace Lil::Assets {
     }
 
     void TextureAdd(Texture handle, Texture2D& texture_data) {
+        if (!handle.IsSet() || !IsTextureValid(texture_data)) return;
         if (auto* old = GetTextureData(handle)) {
             if (old->id == texture_data.id) return;
             TextureRemove(handle);
         }
         textures[handle] = texture_data;
-        if (texture_settings.find(handle) == texture_settings.end()) texture_settings[handle] = GenTextureSettings(textures.at(handle));
+        if (!TextureSettingsExists(handle)) texture_settings[handle] = GenTextureSettings(texture_data);
     }
 
     void TextureAdd(Texture handle, std::string filename) {
-        Texture2D texture_data = LoadTexture(PrepareAsset(handle.Key(), filename).c_str());
-        if (!texture_data.id) return;
+        filename = ResolveAssetFile(handle.Key(), filename);
+        if (filename.empty()) return;
+        Texture2D texture_data = LoadTexture(filename.c_str());
+        if (!IsTextureValid(texture_data)) {
+            TraceLog(LOG_WARNING, "Cannot load texture %s", filename.c_str());
+            return;
+        }
         TextureAdd(handle, texture_data);
     }
 
@@ -58,9 +64,9 @@ namespace Lil::Assets {
     }
 
     void TextureRemove(Texture handle) {
-        if (TextureExists(handle)) {
+        if (auto* texture = GetTextureData(handle)) {
             // A backend can share the same texture between several material slots.
-            Texture2D old = textures.at(handle);
+            Texture2D old = *texture;
             textures.erase(handle);
             if (!HandleFromTextureData(old).IsSet()) UnloadTexture(old);
             if (auto it = images.find(handle); it != images.end()) {
@@ -85,11 +91,13 @@ namespace Lil::Assets {
 
     void UpdateAllTextureSettings() {
         for (auto& [handle, settings] : texture_settings) {
-            if (TextureExists(handle)) settings = GenTextureSettings(textures.at(handle));
+            if (auto* data = GetTextureData(handle)) settings = GenTextureSettings(*data);
         }
     }
     void ApplyTextureSettings(Texture handle) {
-        TextureSettingsApply(texture_settings.at(handle), textures.at(handle));
+        auto* texture = GetTextureData(handle);
+        auto it = texture_settings.find(handle);
+        if (texture && it != texture_settings.end()) TextureSettingsApply(it->second, *texture);
     }
     void ApplyAllTextureSettings() {
         for (auto& [handle, settings] : texture_settings) {
@@ -103,18 +111,20 @@ namespace Lil::Assets {
         auto it = images.find(handle);
         if (it != images.end()) return it->second;
 
-        Texture2D& tex = textures.at(handle);
-        RenderTexture2D rt = LoadRenderTexture(tex.width, tex.height);
+        auto* tex = GetTextureData(handle);
+        if (!tex) return {};
+        RenderTexture2D rt = LoadRenderTexture(tex->width, tex->height);
+        if (!IsRenderTextureValid(rt)) return {};
 
         BeginTextureMode(rt);
             ClearBackground(BLANK);
-            DrawTexture(tex, 0, 0, WHITE);
+            DrawTexture(*tex, 0, 0, WHITE);
         EndTextureMode();
 
         Image img = LoadImageFromTexture(rt.texture);   // RGBA8 on every platform
-        ImageFlipVertical(&img);                        // render textures are stored upside down
-
         UnloadRenderTexture(rt);
+        if (!IsImageValid(img)) return {};
+        ImageFlipVertical(&img); // render textures are stored upside down
         images[handle] = img;
         return img;
     }

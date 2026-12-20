@@ -25,8 +25,9 @@ namespace Lil::Assets {
 
     void ApplyModelSettings(Model handle) {
         auto model = material_slots.find(handle);
-        if (model == material_slots.end()) return;
-        for (const auto& settings : model_settings.at(handle).material_settings) {
+        auto* saved = GetModelSettings(handle);
+        if (!saved || model == material_slots.end()) return;
+        for (const auto& settings : saved->material_settings) {
             auto slot = model->second.find(settings.source_index);
             if (slot != model->second.end()) Backend::ApplyMaterial(handle, slot->second, settings);
         }

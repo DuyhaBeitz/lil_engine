@@ -150,22 +150,32 @@ namespace Lil::Assets {
     }
 
     ::Font *GetFontData(Font handle) {
-        if (!FontExists(handle)) return nullptr;
-        return &(fonts.at(handle));
+        auto it = fonts.find(handle);
+        return it == fonts.end() ? nullptr : &it->second;
     }
 
     void FontAdd(Font handle, ::Font& font_data) {
-        if (FontExists(handle)) UnloadFont(fonts.at(handle));
+        if (!handle.IsSet() || !IsFontValid(font_data) || !IsTextureValid(font_data.texture)) return;
+        if (auto* old = GetFontData(handle)) {
+            if (old->texture.id == font_data.texture.id) return;
+            FontRemove(handle);
+        }
         fonts[handle] = font_data;
-        if (font_settings.find(handle) == font_settings.end()) font_settings[handle] = GenFontSettings(fonts.at(handle));
+        if (!FontSettingsExists(handle)) font_settings[handle] = GenFontSettings(font_data);
     }
 
     void FontAdd(Font handle, std::string filename, FontSettings settings) {
-        filename = PrepareAsset(handle.Key(), filename);
-        font_settings[handle] = settings;
+        filename = ResolveAssetFile(handle.Key(), filename);
+        if (filename.empty()) return;
         ::Font font = LoadFontBySettings(filename, settings);
-        font_filepaths[handle] = filename;
+        // Raylib can return its default font when decoding fails.
+        if (!IsFontValid(font) || !IsTextureValid(font.texture) || font.texture.id == GetFontDefault().texture.id) {
+            TraceLog(LOG_WARNING, "Cannot load font %s", filename.c_str());
+            return;
+        }
         FontAdd(handle, font);
+        font_settings[handle] = settings;
+        font_filepaths[handle] = filename;
     }
 
     void FontAdd(std::string filename, FontSettings settings) {
@@ -174,9 +184,10 @@ namespace Lil::Assets {
     }
 
     void FontRemove(Font handle) {
-        if (FontExists(handle)) {
-            ::UnloadFont(*GetFontData(handle));
+        if (auto* font = GetFontData(handle)) {
+            ::UnloadFont(*font);
             fonts.erase(handle);
+            font_filepaths.erase(handle);
         }
     }
 
@@ -188,18 +199,17 @@ namespace Lil::Assets {
 
     void UpdateAllFontSettings() {
         for (auto& [handle, settings] : font_settings) {
-            settings = GenFontSettings(fonts.at(handle));
+            if (auto* font = GetFontData(handle)) settings = GenFontSettings(*font);
         }
     }
     void ApplyFontSettings(Font handle) {
-        if (!font_filepaths.contains(handle)) return;
-        if (FontExists(handle)) UnloadFont(fonts[handle]);
-        fonts[handle] = LoadFontBySettings(font_filepaths[handle], font_settings[handle]);
+        auto path = font_filepaths.find(handle);
+        auto settings = font_settings.find(handle);
+        if (!FontExists(handle) || path == font_filepaths.end() || settings == font_settings.end()) return;
+        FontAdd(handle, path->second, settings->second);
     }
     void ApplyAllFontSettings() {
         for (auto& [handle, settings] : font_settings) {
-            auto it = fonts.find(handle);
-            if (it == fonts.end()) continue;
             ApplyFontSettings(handle);
         }
     }

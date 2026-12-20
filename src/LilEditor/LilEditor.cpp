@@ -542,7 +542,13 @@ void Lil::Editor::HandleViewportInput() {
         }
     }
 
-    if (m_cursor_enabled && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+    if (m_cursor_enabled && ImGui::IsWindowHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        // A focused viewport can receive releases from an inspector or dock resize.
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const ImVec2 press = io.MouseClickedPos[ImGuiMouseButton_Left];
+        const Rectangle bounds{0, 0, float(m_viewport_render_target.texture.width), float(m_viewport_render_target.texture.height)};
+        if (!CheckCollisionPointRec({press.x - origin.x, press.y - origin.y}, bounds) ||
+            !CheckCollisionPointRec(GetMousePosition(), bounds)) return;
         Actor* pick = Lil::World().PickActor(GetMousePosition(), m_viewport_render_target.texture.width, m_viewport_render_target.texture.height, m_viewport_camera);
         if (pick) SelectActor(pick);
     }
@@ -762,6 +768,7 @@ void Lil::Editor::DrawResources() {
 
             std::vector<Handle> imported, generated;
             for (const auto& [handle, _] : assets) {
+                if (!handle.IsSet()) continue;
                 if (IsAssetGenerated(handle.Key())) generated.push_back(handle);
                 else if (fs::path(handle.Key()).parent_path() == m_asset_directory) imported.push_back(handle);
             }
@@ -797,7 +804,7 @@ void Lil::Editor::DrawResources() {
 
     panel("Models", DroppedFileType::Model, ICON_FA_PLUS " Import model", BrowseModelDialog, Assets::ModelSettingsMap(),
         [&](const Assets::Model& handle, ModelSettings& settings) {
-            if (!IsAssetGenerated(handle.Key()) && !Assets::AnimationLibExists(handle.Key())) {
+            if (Assets::ModelExists(handle) && !IsAssetGenerated(handle.Key()) && !Assets::AnimationLibExists(handle.Key())) {
                 if (ImGui::Button("Load animations")) Assets::AnimationLibAdd(Assets::AssetPath(handle.Key()));
                 ImGui::SameLine();
             }

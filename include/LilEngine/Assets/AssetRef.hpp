@@ -9,7 +9,7 @@ namespace Lil::Assets {
         AssetRef(std::string key) : m_key(std::move(key)) {}
 
         const std::string& Key() const { return m_key; }
-        bool IsSet() const { return m_key != "None"; }
+        bool IsSet() const { return !m_key.empty() && m_key != "None"; }
         bool operator==(const AssetRef& o) const { return m_key == o.m_key; }
         
         size_t Hash() const { return std::hash<std::string>{}(m_key); }
