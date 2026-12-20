@@ -38,25 +38,35 @@ namespace Lil::Assets {
     }
 
     void TextureAdd(Texture handle, Texture2D& texture_data) {
-        if (TextureExists(handle)) UnloadTexture(texture_data);
+        if (auto* old = GetTextureData(handle)) {
+            if (old->id == texture_data.id) return;
+            TextureRemove(handle);
+        }
         textures[handle] = texture_data;
         if (texture_settings.find(handle) == texture_settings.end()) texture_settings[handle] = GenTextureSettings(textures.at(handle));
     }
 
     void TextureAdd(Texture handle, std::string filename) {
-        Texture2D texture_data = LoadTexture(filename.c_str());
+        Texture2D texture_data = LoadTexture(PrepareAsset(handle.Key(), filename).c_str());
+        if (!texture_data.id) return;
         TextureAdd(handle, texture_data);
     }
 
     void TextureAdd(std::string filename) {
-        Texture handle = NameFromPath(filename);
+        Texture handle = AssetKey(filename);
         TextureAdd(handle, filename);
     }
 
     void TextureRemove(Texture handle) {
         if (TextureExists(handle)) {
-            ::UnloadTexture(*GetTextureData(handle));
+            // A backend can share the same texture between several material slots.
+            Texture2D old = textures.at(handle);
             textures.erase(handle);
+            if (!HandleFromTextureData(old).IsSet()) UnloadTexture(old);
+            if (auto it = images.find(handle); it != images.end()) {
+                UnloadImage(it->second);
+                images.erase(it);
+            }
         }
     }
 
@@ -75,7 +85,7 @@ namespace Lil::Assets {
 
     void UpdateAllTextureSettings() {
         for (auto& [handle, settings] : texture_settings) {
-            settings = GenTextureSettings(textures.at(handle));
+            if (TextureExists(handle)) settings = GenTextureSettings(textures.at(handle));
         }
     }
     void ApplyTextureSettings(Texture handle) {
@@ -110,10 +120,13 @@ namespace Lil::Assets {
     }
 
     void UnloadAllTextures() {
+        std::set<unsigned int> unloaded;
         for (auto& [handle, texture] : textures) {
-            UnloadTexture(texture);
+            if (unloaded.insert(texture.id).second) UnloadTexture(texture);
         }
         textures.clear();
+        for (auto& [_, image] : images) UnloadImage(image);
+        images.clear();
     }
 
 } // namespace Lil::Assets

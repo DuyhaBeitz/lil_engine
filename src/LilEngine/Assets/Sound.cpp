@@ -26,6 +26,7 @@ namespace Lil::Assets {
 
     void SoundData::Load(std::string filename) {
         aliases[0] = LoadSound(filename.c_str());
+        if (!IsSoundValid(aliases[0])) return;
         for (int i = 1; i < ALIASES_PER_SOUND; i++){
             aliases[i] = LoadSoundAlias(aliases[0]);
         }
@@ -105,12 +106,13 @@ namespace Lil::Assets {
 
     void SoundAdd(Sound handle, std::string filename) {
         SoundData sound_data;
-        sound_data.Load(filename);
+        sound_data.Load(PrepareAsset(handle.Key(), filename));
+        if (!IsSoundValid(sound_data.aliases[0])) return;
         SoundAdd(handle, sound_data);
     }
 
     void SoundAdd(std::string filename) {
-        Sound handle = NameFromPath(filename);
+        Sound handle = AssetKey(filename);
         SoundAdd(handle, filename);
     }
 
@@ -132,12 +134,12 @@ namespace Lil::Assets {
 
     void UpdateAllSoundSettings() {
         for (auto& [handle, settings] : sound_settings) {
-            settings = GenSoundSettings(sounds.at(handle));
+            if (SoundExists(handle)) settings = GenSoundSettings(sounds.at(handle));
         }
     }
     void ApplyAllSoundSettings() {
         for (auto& [handle, settings] : sound_settings) {
-            SoundSettingsApply(settings, sounds.at(handle));
+            if (SoundExists(handle)) SoundSettingsApply(settings, sounds.at(handle));
         }
     }
 

@@ -356,66 +356,39 @@ bool Lil::UIStyle::DrawTransformBlock(const std::string &name, ::Transform *valu
     return res;
 }
 
-bool Lil::UIStyle::DrawModelKeyField(const std::string &name, Lil::Assets::Model *value) {
-    Lil::UIStyle::BeginPropertyRow(name, Lil::UIStyle::COLOR_TYPE_STRING, ICON_FA_CAR);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, Lil::UIStyle::COLOR_COMBO_BG);
-    
-    int currentIndex = -1;
-    std::vector<Lil::Assets::Model> modelKeys;
-    modelKeys.push_back("None");
-    for (const auto& [handle, settings] : Lil::Assets::ModelSettingsMap()) {
-        modelKeys.push_back(handle);
-        if (handle == *value) currentIndex = modelKeys.size() - 1;
-    }
-
-    bool res = false;
-    if (ImGui::BeginCombo(("##" + name).c_str(), value->Key().c_str())) {
-        for (size_t i = 0; i < modelKeys.size(); i++) {
-            bool isSelected = (static_cast<int>(i) == currentIndex);
-            if (ImGui::Selectable(modelKeys[i].Key().c_str(), isSelected)) {
-                if (*value != modelKeys[i]) res = true;
-                *value = modelKeys[i];
-            }
-            if (isSelected) ImGui::SetItemDefaultFocus();
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::PopStyleColor();
-    Lil::UIStyle::EndPropertyRow();
-
-    return res;
-}
-
-bool Lil::UIStyle::DrawTextureKeyField(const std::string &name, Lil::Assets::Texture *value) {
-    Lil::UIStyle::BeginPropertyRow(name, Lil::UIStyle::COLOR_TYPE_STRING, ICON_FA_MAP);
+template<class Handle, class Settings>
+static bool DrawAssetKeyField(const std::string& name, Handle* value,
+                              const std::unordered_map<Handle, Settings>& assets, const char* icon) {
+    Lil::UIStyle::BeginPropertyRow(name, Lil::UIStyle::COLOR_TYPE_STRING, icon);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, Lil::UIStyle::COLOR_COMBO_BG);
     ImGui::PushID(value);
-    
-    int currentIndex = -1;
-    std::vector<Lil::Assets::Texture> textureKeys;
-    textureKeys.push_back("None");
-    for (const auto& [handle, texture] : Lil::Assets::TextureSettingsMap()) {
-        textureKeys.push_back(handle);
-        if (handle == *value) currentIndex = textureKeys.size() - 1;
-    }
-
-    bool res = false;
+    bool changed = false;
     if (ImGui::BeginCombo(("##" + name).c_str(), value->Key().c_str())) {
-        for (size_t i = 0; i < textureKeys.size(); i++) {
-            bool isSelected = (static_cast<int>(i) == currentIndex);
-            if (ImGui::Selectable(textureKeys[i].Key().c_str(), isSelected)) {
-                if (*value != textureKeys[i]) res = true;
-                *value = textureKeys[i];
+        std::vector<std::string> keys{"None"};
+        for (const auto& [handle, _] : assets) keys.push_back(handle.Key());
+        std::sort(keys.begin() + 1, keys.end());
+        for (const auto& key : keys) {
+            bool selected = key == value->Key();
+            if (ImGui::Selectable(key.c_str(), selected) && !selected) {
+                *value = Handle(key);
+                changed = true;
             }
-            if (isSelected) ImGui::SetItemDefaultFocus();
+            if (selected) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
     }
+    ImGui::PopID();
     ImGui::PopStyleColor();
     Lil::UIStyle::EndPropertyRow();
-    ImGui::PopID();
+    return changed;
+}
 
-    return res;
+bool Lil::UIStyle::DrawModelKeyField(const std::string& name, Lil::Assets::Model* value) {
+    return DrawAssetKeyField(name, value, Lil::Assets::ModelSettingsMap(), ICON_FA_CAR);
+}
+
+bool Lil::UIStyle::DrawTextureKeyField(const std::string& name, Lil::Assets::Texture* value) {
+    return DrawAssetKeyField(name, value, Lil::Assets::TextureSettingsMap(), ICON_FA_MAP);
 }
 
 bool Lil::UIStyle::DrawCollisionShapeField(const std::string &name, CollisionShape *value) {

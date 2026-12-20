@@ -2,6 +2,7 @@
 
 #include <raylib.h>
 #include "AssetRef.hpp"
+#include "Paths.hpp"
 #include "Serialization.hpp"
 #include "Reflection.hpp"
 #include "ReflAttributes.hpp"
@@ -74,9 +75,8 @@ namespace Lil::Assets {
         LIL_SER_FIELD(font_settings);
         for (auto& [handle, settings] : FontSettingsMap()) {
             if (IsAssetGenerated(handle.Key())) continue;
-            FontAdd(std::string("assets/") + handle.Key(), settings);
+            FontAdd(handle, AssetPath(handle.Key()), settings);
         }
-        ApplyAllFontSettings();
     }
 
     void UnloadAllFonts();

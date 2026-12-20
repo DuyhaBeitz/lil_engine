@@ -56,3 +56,13 @@ endif()
 # set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=address")
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0")
+
+# Optional desktop integration test, run with a working directory outside the project.
+if(NOT PLATFORM STREQUAL "Web" AND NOT ANDROID)
+    add_executable(asset_tests EXCLUDE_FROM_ALL tests/Assets.cpp)
+    target_link_libraries(asset_tests PRIVATE lil_engine)
+    target_include_directories(asset_tests PRIVATE ${B})
+    if(BACKEND STREQUAL "Advanced")
+        target_compile_definitions(asset_tests PRIVATE TEST_R3D)
+    endif()
+endif()

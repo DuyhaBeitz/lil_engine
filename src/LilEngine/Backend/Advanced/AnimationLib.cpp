@@ -3,6 +3,7 @@
 #include <vector>
 #include <r3d/r3d.h>
 #include "utils/NameHelper.hpp"
+#include "Assets/Paths.hpp"
 #include "BackendAccess.hpp"
 
 namespace Lil::Assets {
@@ -20,7 +21,7 @@ namespace Lil::Assets {
     bool AnimationLibExists(const AnimationLib& h) { return s_libs.contains(h.Key()); }
 
     void AnimationLibAdd(const AnimationLib& h, const std::string& filename) {
-        R3D_AnimationLib lib = R3D_LoadAnimationLib(filename.c_str());
+        R3D_AnimationLib lib = R3D_LoadAnimationLib(PrepareAsset(h.Key(), filename).c_str());
         //if (!R3D_IsAnimationLibValid(lib)) return;
         AnimationLibRemove(h);                               // replace, freeing the old one
         s_libs.emplace(h.Key(), lib);
@@ -28,7 +29,7 @@ namespace Lil::Assets {
     }
 
     void AnimationLibAdd(const std::string& filename) {
-        AnimationLibAdd(AnimationLib(NameFromPath(filename)), filename);
+        AnimationLibAdd(AnimationLib(AssetKey(filename)), filename);
     }
 
     void AnimationLibRemove(const AnimationLib& h) {
@@ -58,7 +59,7 @@ namespace Lil::Assets {
         std::vector<std::string> animation_lib_keys;
         LIL_SER_FIELD(animation_lib_keys);
         for (auto& key : animation_lib_keys)
-            AnimationLibAdd(AnimationLib(key), "assets/" + key);
+            AnimationLibAdd(AnimationLib(key), AssetPath(key));
     }
 
     template void save_animation_libs<ArchiveOut>(ArchiveOut&);

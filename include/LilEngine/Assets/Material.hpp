@@ -44,7 +44,7 @@ struct EmissionMap : Reflectable {
     LIL_SERIALIZABLE()
 
     Lil::Assets::Texture texture_key;
-    float energy = 1.0f;
+    float energy = 0.0f;
 };
 LIL_REFLECT(EmissionMap, bases<>,
     field(texture_key),
@@ -90,6 +90,11 @@ struct MaterialSettings : Reflectable {
     NormalMap normal;
     EmissionMap emission;
     OrmMap orm;
+
+    // Source material index, independent of the runtime material array.
+    static constexpr int Legacy = -2;
+    static constexpr int Default = -1;
+    int source_index = Legacy;
 };
 LIL_REFLECT(MaterialSettings, bases<>,
     field(uvScale),
@@ -106,4 +111,8 @@ LIL_SER_FIELD(albedo)
 LIL_SER_FIELD(normal)
 LIL_SER_FIELD(emission)
 LIL_SER_FIELD(orm)
+if constexpr (std::is_same_v<Archive, ArchiveIn>) {
+    if (!ar.getNodeName()) return; // scenes saved before source indices
+}
+LIL_SER_FIELD(source_index)
 LIL_SER_END()

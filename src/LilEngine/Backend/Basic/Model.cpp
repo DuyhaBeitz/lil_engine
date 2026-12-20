@@ -1,5 +1,5 @@
 #include "Assets/Model.hpp"
-#include "Assets/Texture.hpp"
+#include "../ModelMaterials.hpp"
 
 #include <unordered_map>
 #include <cfloat>
@@ -7,20 +7,12 @@
 #include <rlgl.h>
 #include "BackendAccess.hpp"
 #include "MeshHelper.hpp"
-
-
-#include "utils/NameHelper.hpp"
 #include "utils/MathHelper.hpp"
 
 namespace Lil::Assets {
     // manager
 
     static std::unordered_map<Model, LIL3D_Model> models;
-    static std::unordered_map<Model, ModelSettings> model_settings;
-
-    std::unordered_map<Model, ModelSettings> &ModelSettingsMap() {
-        return model_settings;
-    }
 
     void ModelDraw(Model handle, const Vector3& pos, const Quaternion& rot, const Vector3& scale) {
         LIL3D_DrawModelPro(models.at(handle), Backend::ComposeTransform(pos, rot, scale));
@@ -106,106 +98,53 @@ namespace Lil::Assets {
         else if (kind == AlphaKind::Blend) { m.blendMode = LIL3D_BLEND_ALPHA; }
     }
 
-    // Maps the backend has no equivalent for (normal map, specular, emission texture)
-    // are accepted and ignored; they keep their defaults.
-    static void MaterialSetAlbedo(LIL3D_Material& material_data, const AlbedoMap& map);
-    static void MaterialSetNormal(LIL3D_Material& material_data, const NormalMap& map);
-    static void MaterialSetEmission(LIL3D_Material& material_data, const EmissionMap& map);
-    static void MaterialSetOrm(LIL3D_Material& material_data, const OrmMap& map);
-    static AlbedoMap MaterialGetAlbedo(const LIL3D_Material& material_data);
-    static NormalMap MaterialGetNormal(const LIL3D_Material& material_data);
-    static EmissionMap MaterialGetEmission(const LIL3D_Material& material_data);
-    static OrmMap MaterialGetOrm(const LIL3D_Material& material_data);
-
-    static MaterialSettings GenMaterialSettings(const LIL3D_Material& material_data);
-    static void MaterialSettingsApply(const MaterialSettings& settings, LIL3D_Material& material_data);
-    static ModelSettings GenModelSettings(const LIL3D_Model& model_data);
-    static void ModelSettingsApply(const ModelSettings& settings, LIL3D_Model& model_data);
-
     bool ModelExists(Model handle) {
-        return models.find(handle) != models.end();
+        return models.contains(handle);
     }
 
-    bool ModelSettingsExists(Model handle) {
-        return model_settings.find(handle) != model_settings.end();
-    }
-
-    ModelSettings *GetModelSettings(Model handle) {
-        if (!ModelSettingsExists(handle)) return nullptr;
-        return &(model_settings.at(handle));
-    }
-
-    static void ModelAdd(Model handle, LIL3D_Model model_data) {
-        // Replacing: free the OLD model's meshes. Its textures are also registered with the
-        // texture manager (see ModelAdd(handle, filename)), which owns them, so keep them.
-        if (auto it = models.find(handle); it != models.end()) LIL3D_UnloadModel(it->second, false);
-        models[handle] = model_data;
-        if (!ModelSettingsExists(handle)) model_settings[handle] = GenModelSettings(models.at(handle));
+    static void StoreModel(Model handle, LIL3D_Model data, std::vector<int> indices, int sourceCount = -1) {
+        if (!data.meshCount || !data.materialCount) {
+            TraceLog(LOG_WARNING, "Cannot load model %s", handle.Key().c_str());
+            return;
+        }
+        // The texture manager owns all registered textures, including shared maps.
+        if (ModelExists(handle)) LIL3D_UnloadModel(models.at(handle), false);
+        models[handle] = data;
+        if (indices.empty()) {
+            for (int i = 0; i < data.materialCount; ++i) indices.push_back(i);
+        }
+        Backend::BindMaterials(handle, indices, data.meshMaterials, data.meshCount, sourceCount);
         Backend::BumpAssetGeneration();
     }
 
     void ModelAddHeightmap(Model handle, Image heightmap_image, const Vector3& scale) {
-        ModelAdd(handle, HeightmapModel(heightmap_image, scale));
+        StoreModel(handle, HeightmapModel(heightmap_image, scale), {});
     }
 
     void ModelAdd(Model handle, std::string filename) {
-        LIL3D_Model model_data = LIL3D_LoadModel(filename.c_str());
-
-        std::set<int> loaded_ids{};
-        auto try_add_texture = [&loaded_ids](Texture handle, Texture2D& texture) {
-            if (texture.id == 0 || texture.id == rlGetTextureIdDefault() || loaded_ids.contains(texture.id)) return;
-            std::string indx = std::to_string(loaded_ids.size());
-            TextureAdd(std::string("Gen_") + indx + std::string("_") + handle.Key(), texture);
-            loaded_ids.insert(texture.id);
-        };
-
-        for (int i = 0; i < model_data.materialCount; i++) {
-            LIL3D_Material& mat = model_data.materials[i];
-            try_add_texture(handle.Key(), mat.albedo.texture);
-            try_add_texture(handle.Key(), mat.orm.texture);
+        filename = PrepareAsset(handle.Key(), filename);
+        bool gltf = IsFileExtension(filename.c_str(), ".gltf") || IsFileExtension(filename.c_str(), ".glb");
+        std::vector<int> indices;
+        int sourceCount = -1;
+        LIL3D_Model data = LIL3D_LoadModel(filename.c_str());
+        if (gltf) {
+            // Raylib reserves slot zero for primitives without a material.
+            sourceCount = data.materialCount - 1;
+            for (int i = 0; i < data.materialCount; ++i) indices.push_back(i - 1);
         }
-
-        for (int i = 0; i < model_data.materialCount; i++)
-            MaterialUpdateTransparency(model_data.materials[i]);
-
-        ModelAdd(handle, model_data);
-    }
-
-    void ModelAdd(std::string filename) {
-        Model handle = NameFromPath(filename);
-        ModelAdd(handle, filename);
+        s_alpha_cache.clear();
+        for (int i = 0; i < data.materialCount; ++i) MaterialUpdateTransparency(data.materials[i]);
+        StoreModel(handle, data, std::move(indices), sourceCount);
     }
 
     void ModelRemove(Model handle) {
-        if (ModelExists(handle)) {
-            LIL3D_UnloadModel(models.at(handle), true);
-            models.erase(handle);
-            s_alpha_cache.clear();
-            model_settings.erase(handle);
-            Backend::BumpAssetGeneration();
-        }
+        if (!ModelExists(handle)) return;
+        LIL3D_UnloadModel(models.at(handle), false);
+        models.erase(handle);
+        ModelSettingsMap().erase(handle);
+        Backend::ForgetMaterials(handle);
+        Backend::BumpAssetGeneration();
     }
-    void UpdateAllModelSettings() {
-        for (auto& [handle, settings] : model_settings) {
-            auto it = models.find(handle);
-            if (it == models.end()) continue;
-            settings = GenModelSettings(it->second);
-        }
-    }
-    void ApplyModelSettings(Model handle) {
-        ModelSettingsApply(model_settings.at(handle), models.at(handle));
-    }
-    void ApplyAllModelSettings() {
-        for (auto& [handle, settings] : model_settings) {
-            auto it = models.find(handle);
-            if (it == models.end()) continue;
-            ModelSettingsApply(settings, it->second);
-        }
-    }
-
-
-
-
 
     void MaterialSetAlbedo(LIL3D_Material& material_data, const AlbedoMap& map) {
         material_data.albedo.color = map.color;
@@ -230,65 +169,10 @@ namespace Lil::Assets {
         if (!texture_data) return;
         material_data.orm.texture = *texture_data;
     }
-    AlbedoMap MaterialGetAlbedo(const LIL3D_Material& material_data) {
-        AlbedoMap map;
-        map.texture_key = Lil::Assets::HandleFromTextureData(material_data.albedo.texture);
-        map.color = material_data.albedo.color;
-        return map;
-    }
-    NormalMap MaterialGetNormal(const LIL3D_Material&) {
-        return NormalMap{};                                         // unsupported
-    }
-    EmissionMap MaterialGetEmission(const LIL3D_Material& material_data) {
-        EmissionMap map;
-        map.energy = material_data.emission.energy;                 // no emission texture
-        return map;
-    }
-    OrmMap MaterialGetOrm(const LIL3D_Material& material_data) {
-        OrmMap map;
-        map.texture_key = Lil::Assets::HandleFromTextureData(material_data.orm.texture);
-        map.occlusion = material_data.orm.occlusion;
-        map.roughness = material_data.orm.roughness;
-        map.metalness = material_data.orm.metalness;
-        return map;                                                 // specular: unsupported
-    }
-    MaterialSettings GenMaterialSettings(const LIL3D_Material& material_data) {
-        MaterialSettings settings;
-        settings.uvOffset = material_data.uvOffset;
-        settings.uvScale  = material_data.uvScale;
-        settings.albedo   = MaterialGetAlbedo(material_data);
-        settings.normal   = MaterialGetNormal(material_data);
-        settings.emission = MaterialGetEmission(material_data);
-        settings.orm      = MaterialGetOrm(material_data);
-        return settings;
-    }
-    void MaterialSettingsApply(const MaterialSettings& settings, LIL3D_Material& material_data) {
-        material_data.uvOffset = settings.uvOffset;
-        material_data.uvScale  = settings.uvScale;
-        MaterialSetAlbedo(material_data, settings.albedo);
-        MaterialSetNormal(material_data, settings.normal);
-        MaterialSetEmission(material_data, settings.emission);
-        MaterialSetOrm(material_data, settings.orm);
-    }
-    ModelSettings GenModelSettings(const LIL3D_Model& model_data) {
-        ModelSettings settings;
-        for (int i = 0; i < model_data.materialCount; i++) {
-            settings.material_settings.emplace_back(GenMaterialSettings(model_data.materials[i]));
-        }
-        return settings;
-    }
-    void ModelSettingsApply(const ModelSettings& settings, LIL3D_Model& model_data) {
-        assert(model_data.materialCount == static_cast<int>(settings.material_settings.size()) && "materialCount and material_settings.size() don't match");
-        for (int i = 0; i < model_data.materialCount; i++) {
-            const MaterialSettings* mat = settings.Material(i);
-            if (!mat) continue;
-            MaterialSettingsApply(*mat, model_data.materials[i]);
-        }
-    }
-
     void UnloadAllModels() {
         for (auto& [handle, model] : models) {
-            LIL3D_UnloadModel(model, true);
+            LIL3D_UnloadModel(model, false);
+            Backend::ForgetMaterials(handle);
         }
         models.clear();
         s_alpha_cache.clear();
@@ -298,6 +182,20 @@ namespace Lil::Assets {
 } // namespace Assets
 
 namespace Lil::Backend {
+    void ReadMaterial(const Assets::Model& model, int slot, MaterialSettings& settings, bool importing) {
+        ReadMaterialData(model, Assets::models.at(model).materials[slot], settings, importing);
+    }
+
+    void ApplyMaterial(const Assets::Model& model, int slot, const MaterialSettings& settings) {
+        auto& data = Assets::models.at(model).materials[slot];
+        data.uvScale = settings.uvScale;
+        data.uvOffset = settings.uvOffset;
+        Assets::MaterialSetAlbedo(data, settings.albedo);
+        Assets::MaterialSetNormal(data, settings.normal);
+        Assets::MaterialSetEmission(data, settings.emission);
+        Assets::MaterialSetOrm(data, settings.orm);
+    }
+
     LIL3D_Model* GetRaylibModel(const Assets::Model& h) {
         auto it = Assets::models.find(h);
         return it == Assets::models.end() ? nullptr : &it->second;

@@ -155,13 +155,13 @@ namespace Lil::Assets {
     }
 
     void FontAdd(Font handle, ::Font& font_data) {
-        if (FontExists(handle)) UnloadFont(font_data);
+        if (FontExists(handle)) UnloadFont(fonts.at(handle));
         fonts[handle] = font_data;
         if (font_settings.find(handle) == font_settings.end()) font_settings[handle] = GenFontSettings(fonts.at(handle));
-        ApplyFontSettings(handle);
     }
 
     void FontAdd(Font handle, std::string filename, FontSettings settings) {
+        filename = PrepareAsset(handle.Key(), filename);
         font_settings[handle] = settings;
         ::Font font = LoadFontBySettings(filename, settings);
         font_filepaths[handle] = filename;
@@ -169,7 +169,7 @@ namespace Lil::Assets {
     }
 
     void FontAdd(std::string filename, FontSettings settings) {
-        Font handle = NameFromPath(filename);
+        Font handle = AssetKey(filename);
         FontAdd(handle, filename, settings);
     }
 
@@ -192,6 +192,7 @@ namespace Lil::Assets {
         }
     }
     void ApplyFontSettings(Font handle) {
+        if (!font_filepaths.contains(handle)) return;
         if (FontExists(handle)) UnloadFont(fonts[handle]);
         fonts[handle] = LoadFontBySettings(font_filepaths[handle], font_settings[handle]);
     }
@@ -208,6 +209,7 @@ namespace Lil::Assets {
             UnloadFont(font);
         }
         fonts.clear();
+        font_filepaths.clear();
     }
 
 } // namespace Lil::Assets

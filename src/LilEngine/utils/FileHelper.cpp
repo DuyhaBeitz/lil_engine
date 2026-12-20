@@ -1,5 +1,5 @@
 #include "utils/FileHelper.hpp"
-#include "utils/NameHelper.hpp"
+#include "Assets/Paths.hpp"
 #include <raylib.h>
 #include <string>
 #include "utils/FileHelper.hpp"
@@ -16,7 +16,7 @@ void CopyFile(std::string source, std::string dest) {
     UnloadFileData(fileData);
 }
 void CopyAsset(std::string source) {
-    CopyFile(source, "assets/" + NameFromPath(source));
+    Lil::Assets::ImportFile(source);
 }
 
 std::string ReadFile(std::string source) {

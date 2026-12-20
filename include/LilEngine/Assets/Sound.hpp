@@ -6,6 +6,7 @@
 #include "Reflection.hpp"
 #include "utils/NameHelper.hpp"
 #include "AssetRef.hpp"
+#include "Paths.hpp"
 #include <unordered_map>
 
 void SetSoundPosition(const Camera& listener, Sound sound, const Vector3& position, float maxDist, float volume_multiplier = 1.0f);
@@ -75,7 +76,7 @@ namespace Lil::Assets {
         LIL_SER_FIELD(sound_settings);
         for (auto& [handle, settings] : SoundSettingsMap()) {
             if (IsAssetGenerated(handle.Key())) continue;
-            SoundAdd(std::string("assets/") + handle.Key());
+            SoundAdd(handle, AssetPath(handle.Key()));
         }
         ApplyAllSoundSettings();
     }

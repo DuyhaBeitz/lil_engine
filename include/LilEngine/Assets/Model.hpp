@@ -2,10 +2,10 @@
 
 #include <raylib.h>
 #include "AssetRef.hpp"
+#include "Paths.hpp"
 #include "Material.hpp"
 #include "Reflection.hpp"
 #include "Serialization.hpp"
-#include "Reflection.hpp"
 #include "utils/NameHelper.hpp"
 
 struct ModelSettings : Reflectable {
@@ -77,7 +77,7 @@ namespace Lil::Assets {
         LIL_SER_FIELD(model_settings);
         for (auto& [handle, settings] : ModelSettingsMap()) {
             if (IsAssetGenerated(handle.Key())) continue;
-            ModelAdd(std::string("assets/") + handle.Key());
+            ModelAdd(handle, AssetPath(handle.Key()));
         }
         ApplyAllModelSettings();
     }

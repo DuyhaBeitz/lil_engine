@@ -4,15 +4,15 @@
             "m_brush_settings": [
                 {
                     "key": {
-                        "value0": "eb7f0ce7-8656-4190-b556-1b1fb7e7c225"
+                        "value0": "f0d7804e-4c78-47c4-8d98-3d38d70a07b3"
                     },
                     "value": {
-                        "radius": 5.0,
+                        "radius": 4.6777496337890629,
                         "min_distance": 2.0,
                         "iterations": 1,
-                        "min_size": 1.0,
-                        "max_size": 1.0,
-                        "slope_coeff": 0.0,
+                        "min_size": 0.5,
+                        "max_size": 0.8999999761581421,
+                        "slope_coeff": 0.4000000059604645,
                         "offset": {
                             "x": 0.0,
                             "y": 0.0,
@@ -20,7 +20,7 @@
                         },
                         "cell_size": 5.0,
                         "value0": {
-                            "value0": "eb7f0ce7-8656-4190-b556-1b1fb7e7c225"
+                            "value0": "f0d7804e-4c78-47c4-8d98-3d38d70a07b3"
                         }
                     }
                 }

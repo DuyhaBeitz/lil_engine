@@ -143,6 +143,26 @@ static void build_bone_mapping(R3D_Importer* importer)
     }
 }
 
+// LilEngine extension, see r3d_model.h
+unsigned int R3D_GetAssimpFlags(R3D_ImportFlags flags)
+{
+    return build_flags(flags);
+}
+
+R3D_Model R3D_LoadModelFromScene(const struct aiScene* scene, const char* filePath, R3D_ImportFlags flags)
+{
+    R3D_Importer importer = {0};
+    importer.scene = scene;
+    importer.flags = flags;
+    strncpy(importer.name, filePath, sizeof(importer.name) - 1);
+    build_bone_mapping(&importer);
+
+    R3D_Model model = R3D_LoadModelFromImporter(&importer);
+    HASH_CLEAR(hh, importer.bones.head);
+    MemFree(importer.bones.array);
+    return model;
+}
+
 #endif // R3D_SUPPORT_ASSIMP
 
 // ========================================

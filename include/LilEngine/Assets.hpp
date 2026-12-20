@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Assets/Paths.hpp"
 #include "Assets/Texture.hpp"
 #include "Assets/Model.hpp"
 #include "Assets/Sound.hpp"

@@ -36,6 +36,8 @@ set(ENGINE_SOURCES
     ${S}/utils/MathHelper.cpp
     ${S}/utils/NameHelper.cpp
 
+    ${S}/Assets/Paths.cpp
+    ${S}/Assets/Model.cpp
     ${S}/Assets/Sound.cpp
     ${S}/Assets/Texture.cpp
     ${S}/Assets/Font.cpp
@@ -44,6 +46,7 @@ set(ENGINE_SOURCES
 if(BACKEND STREQUAL "Advanced")
     set(B "${S}/Backend/Advanced")
     set(BACKEND_SOURCES
+        ${B}/GltfImport.cpp
         ${B}/AnimationLib.cpp
         ${B}/AnimationPlayer.cpp
         ${B}/BackendAccess.cpp

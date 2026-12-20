@@ -40,7 +40,7 @@ namespace Lil::Render {
         if (d.enabled) R3D_EnableLight(l); else R3D_DisableLight(l);
         if (d.cast_shadows) R3D_EnableShadow(l); else R3D_DisableShadow(l);
 
-        R3D_SetLightLumen(l, d.lumen);
+        R3D_SetLightLumen(l, d.lumen*30.0f);
         R3D_SetLightColor(l, d.color);
         R3D_SetLightRange(l, d.range);
         R3D_SetShadowSoftness(l, d.shadow_softness);

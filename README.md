@@ -11,6 +11,71 @@ You still write your regular raylib code + Lil::api
 
 See [src/main.cpp](src/main.cpp) and [src/LilEditor/LilEditor.cpp](src/LilEditor/LilEditor.cpp) for more
 
+## Project assets
+
+Asset handles are paths relative to the project's `assets/` directory. Use forward
+slashes and include the extension. For example, `cars/red/body.png` and
+`cars/blue/body.png` are distinct texture handles. Existing root-level names
+still work. `None` and the `Gen_` prefix are reserved.
+
+The Models, Textures, Sounds and Fonts panels share the current directory.
+Use **New folder** to create a directory, **Up** to go back, and **Import folder**
+or drag and drop to copy a whole pack into the current directory. The editor
+copies everything before loading the supported files. Use a folder for a glTF
+with external buffers or textures. Manifests and other sidecars stay on disk.
+A JSON file dropped separately still opens as a scene. **Files on disk** lists
+only files supported by the current panel and lets you load them in place.
+
+**Project folders** and **Imported in this folder** scroll independently. The
+browser moves above the imported list in narrow panels. Expand **Generated
+assets** below the imported list to see resources generated across the project.
+
+```cpp
+namespace Assets = Lil::Assets;
+
+// Load a project file. The model and animation library share a path.
+Assets::ModelAdd("assets/characters/pilot.glb");
+Assets::AnimationLibAdd("assets/characters/pilot.glb");
+Assets::Model pilot("characters/pilot.glb");
+
+// Copy an external file to a specific key and load the project copy.
+Assets::TextureAdd("ui/icons/play.png", "/downloads/play.png");
+Assets::FontAdd("ui/title.ttf", "/downloads/title.ttf", Assets::default_font_settings);
+
+// Import once. Code can choose which files to load from the returned keys.
+auto files = Assets::ImportFolder("/downloads/vehicles", "packs");
+Assets::ModelAdd(Assets::AssetPath("packs/vehicles/car.gltf"));
+```
+
+`ImportFile(source, directory)` returns a single key. `ImportFolder(source, directory)`
+returns all file keys and keeps the source directory's name. Both create missing
+parent directories. Use `CreateDirectory("ui/icons")` to make an empty folder.
+Files already inside the project keep their paths. External imports reject conflicting destinations with an exception. Identical files can
+be reused. Import packs during development and ship the resulting tree with the
+game. Loading a scene only needs the local copies.
+
+### Material identity
+
+For glTF and GLB, scenes store the source material index with each material's
+settings. The default material has index `-1`. Generated texture keys include the
+model path, source index and map role. This keeps surface assignments stable
+across r3d and lil3d, even with duplicate names or an unused material. The Basic
+renderer still has fewer shading features. Other model formats use native slots.
+
+Older scenes have positional lists. The loader recognizes raylib's leading
+default and maps compact lists to used materials. For ambiguous legacy lists,
+check the assignments on the original backend before resaving. Reordering
+materials in the source file itself changes their identities.
+
+### Asset integration tests
+
+Build the optional `asset_tests` target in each desktop build with
+`-DBACKEND=Basic` or `-DBACKEND=Advanced`. With a display available, run
+`asset_tests save` in an empty temporary directory, then `asset_tests load`
+from each build in that directory. Repeat with the other writer in a fresh
+directory. Run `asset_tests legacy` from the repository root to check the
+existing scene's assets.
+
 ## NOTE:
 Right now I use precompiled lib binaries (*.a) for quick builds, they are only for linux and web, for other platforms you might want to use fetch content or compile libs yourself
 

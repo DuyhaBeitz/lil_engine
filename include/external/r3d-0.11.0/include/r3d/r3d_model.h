@@ -137,6 +137,12 @@ R3DAPI R3D_Model R3D_LoadModelFromMemoryEx(const void* data, unsigned int size, 
  */
 R3DAPI R3D_Model R3D_LoadModelFromImporter(const R3D_Importer* importer);
 
+// LilEngine extension: allow a custom Assimp IO system while retaining the
+// standard mesh/skeleton/texture import pipeline. The caller owns the scene.
+struct aiScene;
+R3DAPI unsigned int R3D_GetAssimpFlags(R3D_ImportFlags flags);
+R3DAPI R3D_Model R3D_LoadModelFromScene(const struct aiScene* scene, const char* filePath, R3D_ImportFlags flags);
+
 /**
  * @brief Unload a model and optionally its materials.
  *
