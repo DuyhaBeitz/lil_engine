@@ -1,4 +1,7 @@
 #include "EditorUI.hpp"
+#include <algorithm>
+#include <cctype>
+#include <string_view>
 
 Lil::RowSpacingGuard::RowSpacingGuard() { UIStyle::PushRowSpacing(); }
 Lil::RowSpacingGuard::~RowSpacingGuard() { UIStyle::PopRowSpacing(); }
@@ -363,18 +366,53 @@ static bool DrawAssetKeyField(const std::string& name, Handle* value,
     ImGui::PushStyleColor(ImGuiCol_FrameBg, Lil::UIStyle::COLOR_COMBO_BG);
     ImGui::PushID(value);
     bool changed = false;
-    if (ImGui::BeginCombo(("##" + name).c_str(), value->Key().c_str())) {
-        std::vector<std::string> keys{"None"};
-        for (const auto& [handle, _] : assets) keys.push_back(handle.Key());
-        std::sort(keys.begin() + 1, keys.end());
-        for (const auto& key : keys) {
-            bool selected = key == value->Key();
-            if (ImGui::Selectable(key.c_str(), selected) && !selected) {
-                *value = Handle(key);
-                changed = true;
-            }
-            if (selected) ImGui::SetItemDefaultFocus();
+    if (ImGui::BeginCombo(("##" + name).c_str(), value->Key().c_str(), ImGuiComboFlags_HeightLarge)) {
+        // Only one combo is open at a time. Sort once per opening, then
+        // filter the snapshot as the user types.
+        static char search[256] = {};
+        static std::vector<std::string> keys;
+        static std::vector<int> matches;
+        bool opening = ImGui::IsWindowAppearing();
+        if (opening) {
+            keys = {"None"};
+            for (const auto& [handle, _] : assets) keys.push_back(handle.Key());
+            std::sort(keys.begin() + 1, keys.end());
+            search[0] = '\0';
+            ImGui::SetKeyboardFocusHere();
         }
+        ImGui::SetNextItemWidth(-1);
+        bool edited = ImGui::InputTextWithHint("##Search", "Search assets...", search, sizeof(search));
+        if (opening || edited) {
+            std::string_view query(search);
+            auto equal = [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); };
+            matches.clear();
+            for (int i = 0; i < int(keys.size()); ++i) {
+                const auto& key = keys[i];
+                if (query.empty() || std::search(key.begin(), key.end(), query.begin(), query.end(), equal) != key.end())
+                    matches.push_back(i);
+            }
+        }
+
+        // Scroll the results independently so the search field stays visible.
+        float height = ImGui::GetTextLineHeightWithSpacing() * std::clamp(int(matches.size()), 1, 10);
+        if (ImGui::BeginChild("Results", ImVec2(0, height))) {
+            if (opening || edited) ImGui::SetScrollY(0);
+            if (matches.empty()) ImGui::TextDisabled("No matching assets");
+            ImGuiListClipper clipper;
+            clipper.Begin(int(matches.size()));
+            while (clipper.Step()) {
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                    const auto& key = keys[matches[i]];
+                    bool selected = key == value->Key();
+                    if (ImGui::Selectable(key.c_str(), selected)) {
+                        changed = !selected;
+                        *value = Handle(key);
+                        ImGui::CloseCurrentPopup();
+                    }
+                }
+            }
+        }
+        ImGui::EndChild();
         ImGui::EndCombo();
     }
     ImGui::PopID();

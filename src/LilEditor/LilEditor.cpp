@@ -818,12 +818,15 @@ void Lil::Editor::DrawResources() {
 
     panel("Sounds", DroppedFileType::Sound, ICON_FA_PLUS " Import sound", BrowseSoundDialog, Assets::SoundSettingsMap(),
         [&](const Assets::Sound& handle, SoundSettings& settings) {
-            if (ImGui::Button("Play " ICON_FA_PLAY)) {
-                if (auto sound = Assets::GetSoundData(handle)) sound->Play();
-            }
+            auto* sound = Assets::GetSoundData(handle);
+            ImGui::BeginDisabled(!sound);
+            if (ImGui::Button("Play " ICON_FA_PLAY)) sound->Play();
+            ImGui::SameLine();
+            if (ImGui::Button("Stop " ICON_FA_STOP)) sound->Stop();
+            ImGui::EndDisabled();
             ImGui::SameLine();
             m_editor.VisitObject(TypeInfo::Get<SoundSettings>(), &settings);
-            if (Assets::SoundExists(handle)) Assets::ApplySoundSettings(handle);
+            if (sound) Assets::ApplySoundSettings(handle);
         });
 
     panel("Fonts", DroppedFileType::Font, ICON_FA_PLUS " Import font", BrowseFontDialog, Assets::FontSettingsMap(),

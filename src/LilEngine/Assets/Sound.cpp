@@ -49,6 +49,10 @@ namespace Lil::Assets {
         }
     }
 
+    void SoundData::Stop() {
+        for (const auto& alias : aliases) StopSound(alias);
+    }
+
     void SoundData::Play3D(const Camera &listener, const Vector3 &position, float maxDist, float volume, float pitch) {
         for (int i = 0; i < ALIASES_PER_SOUND; i++){
             if (!IsSoundPlaying(aliases[i])) {
