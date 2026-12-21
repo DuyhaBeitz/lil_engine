@@ -823,6 +823,11 @@ static const Vector3 lil3d_face_up[6] = {
 
 #define LIL3D_GLSL(...) #__VA_ARGS__
 
+/* DrawMeshInstanced writes four consecutive attributes into the mesh VAO.
+ * Keep both passes above raylib's mesh slots (0-8, including bone weights).
+ * Only GLSL 330 and 300 es use these shaders, both with at least 16 slots. */
+#define LIL3D_INSTANCE_INPUT "layout(location = 9) in mat4 instanceTransform;\n"
+
 /* ---- lit: vertex ---- */
 static const char* const lil3d_vs_lit_common = LIL3D_GLSL(
     attribute vec3 vertexPosition;
@@ -850,8 +855,7 @@ static const char* const lil3d_vs_lit_plain = LIL3D_GLSL(
 
 /* Instanced: raylib's DrawMeshInstanced() feeds 'instanceTransform' per instance
  * and 'mvp' = view*projection (draw-level model matrix is identity). */
-static const char* const lil3d_vs_lit_inst = LIL3D_GLSL(
-    attribute mat4 instanceTransform;
+static const char* const lil3d_vs_lit_inst = LIL3D_INSTANCE_INPUT LIL3D_GLSL(
     uniform mat4 uInstanceBase;
     void main()
     {
@@ -1055,8 +1059,7 @@ static const char* const lil3d_vs_depth_plain = LIL3D_GLSL(
     }
 );
 
-static const char* const lil3d_vs_depth_inst = LIL3D_GLSL(
-    attribute mat4 instanceTransform;
+static const char* const lil3d_vs_depth_inst = LIL3D_INSTANCE_INPUT LIL3D_GLSL(
     uniform mat4 uInstanceBase;
     void main()
     {
@@ -1066,6 +1069,8 @@ static const char* const lil3d_vs_depth_inst = LIL3D_GLSL(
         gl_Position = mvp*wp;
     }
 );
+
+#undef LIL3D_INSTANCE_INPUT
 
 static const char* const lil3d_fs_depth = LIL3D_GLSL(
     varying vec3 vWorldPos;
