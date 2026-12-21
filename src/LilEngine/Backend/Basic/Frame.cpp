@@ -1,4 +1,5 @@
 #include "Render/Frame.hpp"
+#include "../../Render/TexturePass.hpp"
 #include <lil3d/lil3d.h>
 
 namespace Lil::Render {
@@ -14,6 +15,7 @@ namespace Lil::Render {
     }
 
     void CloseWindow() {
+        UnloadTexturePass();
         CloseAudioDevice();
         LIL3D_Close();
         ::CloseWindow();
@@ -33,6 +35,7 @@ namespace Lil::Render {
 
     void BeginScene() {
         if (!s_camera) return;
+        BeginTexturePass(*s_camera);
         if (s_target != nullptr) LIL3D_BeginEx(*s_camera, *s_target);
         else                     LIL3D_Begin(*s_camera);
     }
@@ -40,6 +43,7 @@ namespace Lil::Render {
     void EndScene() {
         if (!s_camera) return;
         LIL3D_End();
+        EndTexturePass();
     }
 
     void BeginOverlay() {

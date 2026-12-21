@@ -13,6 +13,7 @@
 #include "rlImGui.h"
 
 #include "Render/Frame.hpp"
+#include "Render/Texture3D.hpp"
 
 #include "Log.hpp"
 

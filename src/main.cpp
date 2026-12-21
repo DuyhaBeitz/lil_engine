@@ -8,6 +8,7 @@
 #include "Components/AnimatedModelComponent.hpp"
 #include "Components/InstancedModelComponent.hpp"
 #include "Components/ParticleEmitterComponent.hpp"
+#include "Components/TextureParticleEmitterComponent.hpp"
 
 #include "LilEngine.hpp"
 #include "LilEditor.hpp"
@@ -66,8 +67,7 @@ int main() {
     Lil::Editor::Get().Close();
     Lil::World().Clear();
     Lil::Assets::Unload();
-    CloseAudioDevice();
-    CloseWindow();
+    Lil::Render::CloseWindow();
 
     return 0;
 }

@@ -59,11 +59,16 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0")
 
 # Optional desktop integration test, run with a working directory outside the project.
 if(NOT PLATFORM STREQUAL "Web" AND NOT ANDROID)
+    add_executable(texture_tests EXCLUDE_FROM_ALL tests/Texture3D.cpp)
+    target_link_libraries(texture_tests PRIVATE lil_engine)
+    target_include_directories(texture_tests PRIVATE ${B})
+
     add_executable(asset_tests EXCLUDE_FROM_ALL tests/Assets.cpp)
     target_link_libraries(asset_tests PRIVATE lil_engine)
     target_include_directories(asset_tests PRIVATE ${B})
     if(BACKEND STREQUAL "Advanced")
         target_compile_definitions(asset_tests PRIVATE TEST_R3D)
+        target_compile_definitions(texture_tests PRIVATE TEST_R3D)
     elseif(BACKEND STREQUAL "Basic")
         add_executable(instanced_lighting_tests EXCLUDE_FROM_ALL tests/InstancedLighting.c)
         target_link_libraries(instanced_lighting_tests PRIVATE lil_engine)

@@ -67,6 +67,43 @@ default and maps compact lists to used materials. For ambiguous legacy lists,
 check the assignments on the original backend before resaving. Reordering
 materials in the source file itself changes their identities.
 
+### 3D textures and particles
+
+Submit textures between `Lil::Render::BeginScene()` and `EndScene()`. They are
+unlit, double-sided, alpha blended and depth-tested against the scene. A quad
+is centered at its position. X and Y scale give its full width and height in
+world units. Set their ratio to match the image if you want to preserve its
+aspect ratio.
+
+```cpp
+using namespace Lil::Render;
+Lil::Assets::Texture icon = "ui/marker.png";
+Transform t = TRANSFORM_EMPTY;
+t.translation = {0, 2, 0};
+t.scale = {2, 1, 1};
+DrawTexture3D(icon, t);                 // Local XY plane
+
+t.translation.y = 4;
+DrawBillboard3D(icon, t, YELLOW);       // Faces the current camera
+
+InstanceInfo markers[2];
+markers[0].position = {-2, 1, 0};
+markers[1].position = { 2, 1, 0};
+markers[1].color = RED;
+DrawBillboard3DInstanced(icon, markers);
+markers[0].position.z = markers[1].position.z = -3;
+DrawTexture3DInstanced(icon, markers);
+```
+
+Billboards keep local Z rotation for spin. Each view computes its own facing
+direction. Instances use hardware instancing on GL 3.3+ and ES 3.0, with a
+regular raylib vertex batch on GL 2.1 and ES 2.0.
+
+Add **TextureParticleEmitterComponent** in the editor and choose a texture
+in the texture key field. It shares emission, motion, lifetime, size and
+playback controls with **ParticleEmitterComponent**. Particles are square
+billboards. Their color and opacity interpolate from start to end.
+
 ### Model colliders
 
 In **ColliderComponent**, add a shape and select **Model (convex hull)**.

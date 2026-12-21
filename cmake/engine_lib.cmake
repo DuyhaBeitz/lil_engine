@@ -11,6 +11,7 @@ set(ENGINE_SOURCES
     ${S}/Input.cpp
     ${S}/LilEngine.cpp
     ${S}/Physics.cpp
+    ${S}/Render/Texture3D.cpp
     ${S}/PhysicsDebugRenderer.cpp
     ${S}/SceneManager.cpp
     ${S}/utils
