@@ -1,6 +1,7 @@
 #pragma once
 
 #include <raylib.h>
+#include <vector>
 #include "AssetRef.hpp"
 #include "Paths.hpp"
 #include "Material.hpp"
@@ -52,6 +53,10 @@ namespace Lil::Assets {
     BoundingBox ModelAABB(Model handle);
     RayCollision ModelRaycast(Model handle, const Ray& ray, const Transform& transform);
     BoundingBox ModelBounds(Model handle);
+
+    // All meshes in model space, before animation. Unloaded models have revision zero.
+    std::vector<Vector3> ModelVertices(const Model& handle);
+    uint64_t ModelRevision(const Model& handle);
 
     ModelSettings* GetModelSettings(Model handle);
     bool ModelExists(Model handle);

@@ -17,6 +17,19 @@ namespace Lil::Assets {
         if (auto* model = Backend::R3DModel(handle))
             R3D_DrawModelEx(*model, pos, rot, scale);
     }
+    std::vector<Vector3> ModelVertices(const Model& handle) {
+        auto* model = Backend::R3DModel(handle);
+        if (!model || !model->meshData) return {};
+        std::vector<Vector3> points;
+        for (int i = 0; i < model->meshCount; ++i) {
+            const auto& mesh = model->meshData[i];
+            if (!mesh.vertices) return {};
+            for (int j = 0; j < mesh.vertexCount; ++j)
+                points.push_back(mesh.vertices[j].position);
+        }
+        return points;
+    }
+
     BoundingBox ModelAABB(Model handle) {
         auto* model = Backend::R3DModel(handle);
         return model ? model->aabb : BoundingBox{};

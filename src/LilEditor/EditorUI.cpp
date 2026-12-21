@@ -459,28 +459,13 @@ bool Lil::UIStyle::DrawCollisionShapeField(const std::string &name, CollisionSha
             res |= DrawVector3Field("local position", &(value->m_local_position));
             res |= DrawVector4Field("local rotation", &(value->m_local_rotation));
 
-            std::string labels[] = {"Sphere", "Box", "Heightmap"};
-            ::CollisionShapeType types[] = {::CollisionShapeType::SPHERE, ::CollisionShapeType::BOX, ::CollisionShapeType::HEIGHTMAP};
-            int currentIndex = -1;
-            for (size_t i = 0; i < (int)::CollisionShapeType::COUNT; i++) {
-                if (value->m_type == types[i]) {
-                    currentIndex = i;
-                    break;
-                }
+            const char* labels[] = {"Sphere", "Box", "Heightmap", "Model (convex hull)"};
+            static_assert(IM_ARRAYSIZE(labels) == (int)CollisionShapeType::COUNT);
+            int type = static_cast<int>(value->m_type);
+            if (ImGui::Combo(("##" + name).c_str(), &type, labels, IM_ARRAYSIZE(labels))) {
+                value->m_type = static_cast<CollisionShapeType>(type);
+                res = true;
             }
-
-            if (ImGui::BeginCombo(("##" + name).c_str(), labels[currentIndex].c_str())) {
-                for (size_t i = 0; i < (int)::CollisionShapeType::COUNT; i++) {
-                    bool isSelected = (static_cast<int>(i) == currentIndex);
-                    if (ImGui::Selectable(labels[i].c_str(), isSelected)) {
-                        if (value->m_type != types[i]) res = true;
-                        value->m_type = types[i];
-                    }
-                    if (isSelected) ImGui::SetItemDefaultFocus();
-                }
-                ImGui::EndCombo();
-            }
-
 
             switch (value->m_type) {
             case ::CollisionShapeType::SPHERE:
@@ -489,6 +474,11 @@ bool Lil::UIStyle::DrawCollisionShapeField(const std::string &name, CollisionSha
             
             case ::CollisionShapeType::BOX:
                 res |= DrawVector3Field("half extends", &(value->m_half_extends));
+                break;
+
+            case ::CollisionShapeType::MODEL:
+                res |= DrawModelKeyField("model", &value->m_model_key);
+                res |= DrawVector3Field("model scale", &value->m_model_scale);
                 break;
 
             case ::CollisionShapeType::HEIGHTMAP:
@@ -529,7 +519,7 @@ bool Lil::UIStyle::DrawBodyTypeField(const std::string &name, BodyType *value) {
 
     bool res = false;
     if (ImGui::BeginCombo(("##" + name).c_str(), labels[currentIndex].c_str())) {
-        for (size_t i = 0; i < (int)::CollisionShapeType::COUNT; i++) {
+        for (size_t i = 0; i < (int)::BodyType::COUNT; i++) {
             bool isSelected = (static_cast<int>(i) == currentIndex);
             if (ImGui::Selectable(labels[i].c_str(), isSelected)) {
                 if (*value != types[i]) res = true;

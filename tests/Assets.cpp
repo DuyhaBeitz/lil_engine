@@ -1,4 +1,8 @@
 #include "Assets.hpp"
+#include "LilEngine.hpp"
+#include "Components/ColliderComponent.hpp"
+#include "Vehicle.hpp"
+#include <sstream>
 #include "Components/ModelComponent.hpp"
 #include "BackendAccess.hpp"
 #include <filesystem>
@@ -20,7 +24,8 @@ static void ImportPack() {
     fs::create_directories("pack/empty");
     std::ofstream("pack/manifest.json") << "{}";
     std::ofstream("pack/test.bin") << "sidecar";
-    float vertices[] = {0,0,0, 1,0,0, 0,1,0};
+    // Together these two meshes span a tetrahedron. Neither alone has volume.
+    float vertices[] = {0,0,0, 1,0,0, 0,1,0, 0,0,0, 0,1,0, 0,0,1};
     std::ofstream("pack/parts/test.bin", std::ios::binary).write((char*)vertices, sizeof(vertices));
     Image image = GenImageColor(4, 4, WHITE);
     ExportImage(image, "pack/parts/test.png");
@@ -30,9 +35,10 @@ static void ImportPack() {
     // external buffer. Both active materials sample the same texture.
     std::ofstream("pack/parts/test.gltf") << R"({
         "asset":{"version":"2.0"},
-        "buffers":[{"uri":"test.bin","byteLength":36}],
-        "bufferViews":[{"buffer":0,"byteLength":36}],
-        "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],
+        "buffers":[{"uri":"test.bin","byteLength":72}],
+        "bufferViews":[{"buffer":0,"byteLength":72}],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+                     {"bufferView":0,"byteOffset":36,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0,1,1]}],
         "images":[{"uri":"test.png"}],"textures":[{"source":0}],
         "materials":[
             {"name":"paint","pbrMetallicRoughness":{"baseColorTexture":{"index":0}}},
@@ -41,7 +47,7 @@ static void ImportPack() {
         ],
         "meshes":[{"primitives":[
             {"attributes":{"POSITION":0},"material":2},
-            {"attributes":{"POSITION":0},"material":0}
+            {"attributes":{"POSITION":1},"material":0}
         ]}],
         "nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0
     })";
@@ -135,6 +141,46 @@ static void Save() {
     Assets::save_assets(ar);
 }
 
+static void CheckModelColliders() {
+    auto& physics = Lil::Physics();
+    physics.Init();
+    auto hull = physics.GenerateModelCollider(model);
+    Check(hull && std::abs(hull->GetVolume() - 1.0f/6) < 0.001f, "multi-mesh convex hull");
+    Check(hull == physics.GenerateModelCollider(model), "hull cache");
+    Check(!physics.GenerateModelCollider(model, {0, 1, 1}), "zero scale");
+
+    CollisionShape shape;
+    shape.m_type = CollisionShapeType::MODEL;
+    shape.m_model_key = model;
+    shape.m_model_scale = {2, 3, 1};
+    VehicleConfig config;
+    config.chassis_model = model;
+    config.chassis_scale = shape.m_model_scale;
+    std::stringstream json;
+    { ArchiveOut out(json); out(shape, config); }
+    ColliderComponent collider(BodyType::DYNAMIC);
+    struct TestVehicle : Vehicle { using Vehicle::m_body_id; } car;
+    { ArchiveIn in(json); in(collider.m_shapes.emplace_back(), car.m_vehicle_config); }
+    collider.LayoutUpdate();
+    car.SetupComponents();
+    auto volume = [&](JPH::BodyID id) { return physics.GetBodyInterface().GetShape(id)->GetVolume(); };
+    Check(std::abs(volume(collider.GetBodyID()) - 1) < 0.001f, "scaled model collider");
+    Check(std::abs(volume(car.m_body_id) - 1) < 0.001f, "vehicle hull");
+
+    Assets::ModelRemove(model);
+    collider.LayoutUpdate();
+    car.LayoutUpdate();
+    Check(volume(collider.GetBodyID()) == 0, "stale collider");
+    Check(volume(car.m_body_id) > 1, "vehicle box fallback");
+    Check(!physics.GenerateModelCollider(model), "removed model");
+    Assets::ModelAdd("assets/" + model);
+    collider.LayoutUpdate();
+    car.LayoutUpdate();
+    Check(hull != physics.GenerateModelCollider(model), "stale cached hull");
+    Check(std::abs(volume(collider.GetBodyID()) - 1) < 0.001f, "restored collider");
+    Check(std::abs(volume(car.m_body_id) - 1) < 0.001f, "restored chassis");
+}
+
 static void Load() {
     std::ifstream in("scene.json");
     ArchiveIn ar(in);
@@ -153,6 +199,7 @@ static void Load() {
     Check(override && first.texture.id == override->id, "lost texture override");
     Check(embedded && second.texture.id == embedded->id, "wrong embedded texture");
 
+    CheckModelColliders();
     Assets::ModelSettingsMap().erase(model);
     Assets::ApplyModelSettings(model);
     Assets::ModelRemove(model);

@@ -22,9 +22,19 @@ void Vehicle::ConstructVehicle(const VehicleConfig &config) {
 
 	// Create vehicle body
 	JPH::RVec3 position(0, 2, 0);
-	JPH::RefConst<JPH::Shape> car_shape = JPH::OffsetCenterOfMassShapeSettings(
-        JPH::Vec3(0, -m_vehicle_config.half_vehicle_height, 0),
-        new JPH::BoxShape(JPH::Vec3(m_vehicle_config.half_vehicle_width, m_vehicle_config.half_vehicle_height, m_vehicle_config.half_vehicle_length))
+    m_chassis_revision = Lil::Assets::ModelRevision(config.chassis_model);
+    m_chassis_scale = config.chassis_scale;
+    auto chassis = Lil::Physics().GenerateModelCollider(config.chassis_model, config.chassis_scale);
+    if (!chassis) {
+        JPH::Vec3 half_size(config.half_vehicle_width, config.half_vehicle_height, config.half_vehicle_length);
+        chassis = new JPH::BoxShape(half_size);
+    }
+
+    // Keep the configured low center of mass relative to the wheel mounts,
+    // even when the model origin differs from the hull's center.
+    JPH::Vec3 center(0, -config.half_vehicle_height, 0);
+    JPH::RefConst<JPH::Shape> car_shape = JPH::OffsetCenterOfMassShapeSettings(
+        center - chassis->GetCenterOfMass(), chassis
     ).Create().Get();
 
 	JPH::BodyCreationSettings car_body_settings(car_shape, position, JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), m_vehicle_config.InitialRollAngle), JPH::EMotionType::Dynamic, JPH::Layers::MOVING);
@@ -186,7 +196,9 @@ Vehicle::~Vehicle() {
 void Vehicle::LayoutUpdate() {
 	Actor::LayoutUpdate();
 
-	if (m_update_config) {
+    const auto& config = m_vehicle_config;
+    if (m_update_config || m_chassis_revision != Lil::Assets::ModelRevision(config.chassis_model) ||
+        (m_chassis_revision && m_chassis_scale != config.chassis_scale)) {
 		m_update_config = false;
 		DestroyVehicle();
 		ConstructVehicle(m_vehicle_config);

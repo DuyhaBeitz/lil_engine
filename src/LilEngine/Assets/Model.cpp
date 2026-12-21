@@ -4,7 +4,16 @@
 
 namespace Lil::Assets {
     static std::unordered_map<Model, ModelSettings> model_settings;
-    static std::unordered_map<Model, std::map<int, int>> material_slots;
+    struct ModelBinding {
+        std::map<int, int> slots;
+        uint64_t revision = 0;
+    };
+    static std::unordered_map<Model, ModelBinding> bindings;
+
+    uint64_t ModelRevision(const Model& handle) {
+        auto it = bindings.find(handle);
+        return it == bindings.end() ? 0 : it->second.revision;
+    }
 
     std::unordered_map<Model, ModelSettings>& ModelSettingsMap() {
         return model_settings;
@@ -24,12 +33,12 @@ namespace Lil::Assets {
     }
 
     void ApplyModelSettings(Model handle) {
-        auto model = material_slots.find(handle);
+        auto model = bindings.find(handle);
         auto* saved = GetModelSettings(handle);
-        if (!saved || model == material_slots.end()) return;
+        if (!saved || model == bindings.end()) return;
         for (const auto& settings : saved->material_settings) {
-            auto slot = model->second.find(settings.source_index);
-            if (slot != model->second.end()) Backend::ApplyMaterial(handle, slot->second, settings);
+            auto slot = model->second.slots.find(settings.source_index);
+            if (slot != model->second.slots.end()) Backend::ApplyMaterial(handle, slot->second, settings);
         }
     }
 
@@ -39,11 +48,11 @@ namespace Lil::Assets {
 
     void UpdateAllModelSettings() {
         for (auto& [handle, settings] : model_settings) {
-            auto model = material_slots.find(handle);
-            if (model == material_slots.end()) continue;
+            auto model = bindings.find(handle);
+            if (model == bindings.end()) continue;
             for (auto& material : settings.material_settings) {
-                auto slot = model->second.find(material.source_index);
-                if (slot != model->second.end())
+                auto slot = model->second.slots.find(material.source_index);
+                if (slot != model->second.slots.end())
                     Backend::ReadMaterial(handle, slot->second, material, false);
             }
         }
@@ -76,7 +85,10 @@ namespace Lil::Backend {
 
     void BindMaterials(const Assets::Model& model, const std::vector<int>& indices,
                        const int* meshMaterials, int meshCount, int gltfMaterialCount) {
-        auto& slots = Assets::material_slots[model];
+        static uint64_t revision = 0;
+        auto& binding = Assets::bindings[model];
+        binding.revision = ++revision;
+        auto& slots = binding.slots;
         slots.clear();
         std::set<int> used;
         for (int i = 0; i < meshCount; ++i) {
@@ -123,6 +135,6 @@ namespace Lil::Backend {
     }
 
     void ForgetMaterials(const Assets::Model& model) {
-        Assets::material_slots.erase(model);
+        Assets::bindings.erase(model);
     }
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Actor.hpp"
+#include "Assets/Model.hpp"
 #include "CommonIncludes.hpp"
 #include "Physics.hpp"
 #include "ReflAttributes.hpp"
@@ -15,6 +16,9 @@ struct VehicleConfig : public Reflectable {
 	float           half_vehicle_length = 2.0f;
 	float           half_vehicle_width = 0.9f;
 	float           half_vehicle_height = 0.2f;
+
+    Lil::Assets::Model chassis_model;
+    Vector3 chassis_scale = {1, 1, 1};
 
 	float           mass = 1500.0f;
 
@@ -54,6 +58,8 @@ LIL_REFLECT(VehicleConfig, bases<>,
 	field(half_vehicle_length),
 	field(half_vehicle_width),
 	field(half_vehicle_height),
+    field(chassis_model),
+    field(chassis_scale),
 
 	field(mass),
 
@@ -125,6 +131,11 @@ LIL_SER_FIELD(RearSuspensionMinLength)
 LIL_SER_FIELD(RearSuspensionMaxLength)
 LIL_SER_FIELD(RearSuspensionFrequency)
 LIL_SER_FIELD(RearSuspensionDamping)
+if constexpr (std::is_same_v<Archive, ArchiveIn>) {
+    if (!ar.getNodeName()) return; // Older vehicles use the box chassis.
+}
+LIL_SER_FIELD(chassis_model)
+LIL_SER_FIELD(chassis_scale)
 LIL_SER_END()
 
 struct VehicleState {
@@ -145,6 +156,8 @@ struct VehicleState {
 class Vehicle : public Actor {
 protected:
     JPH::BodyID m_body_id;
+    uint64_t m_chassis_revision = 0;
+    Vector3 m_chassis_scale = {1, 1, 1};
     JPH::Ref<JPH::VehicleConstraint> mVehicleConstraint;
     JPH::Ref<JPH::VehicleCollisionTester> mTester;
 

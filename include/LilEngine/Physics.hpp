@@ -2,6 +2,9 @@
 
 #include "JoltWrapper.hpp"
 #include "PhysicsDebugRenderer.hpp"
+#include <unordered_map>
+
+namespace Lil::Assets { class Model; }
 
 class PhysicsSystem {
 private:
@@ -18,6 +21,12 @@ private:
     std::unique_ptr<MyContactListener> m_contact_listener;
     std::unique_ptr<RaylibJoltDebugRenderer> m_debug_renderer;
 
+    struct CachedHull {
+        uint64_t revision = 0;
+        JPH::RefConst<JPH::Shape> shape;
+    };
+    std::unordered_map<std::string, CachedHull> m_model_hulls;
+
 
 public:
     PhysicsSystem() = default;;
@@ -26,6 +35,10 @@ public:
     void Init();
     void Step(float delta_time);
     void DrawDebug();
+
+    // A shared solid convex hull in model coordinates. Returns null for unavailable
+    // or degenerate geometry. A non-unit scale wraps the same underlying hull.
+    JPH::RefConst<JPH::Shape> GenerateModelCollider(const Lil::Assets::Model& model, Vector3 scale = {1, 1, 1});
 
     JPH::PhysicsSystem* GetSystem();
     JPH::BodyInterface& GetBodyInterface();

@@ -2,6 +2,7 @@
 
 #include "utils/MathHelper.hpp"
 #include "Physics.hpp"
+#include <Jolt/Physics/Collision/Shape/EmptyShape.h>
 
 #include "LilEngine.hpp"
 #include <utils/ColliderHelper.hpp>
@@ -25,6 +26,9 @@ JPH::RefConst<JPH::Shape> CollisionShape::CreateJoltShape() const {
         case CollisionShapeType::BOX:
             return new JPH::BoxShape(JphVector3NonNullScale(m_half_extends));
             
+        case CollisionShapeType::MODEL:
+            return Lil::Physics().GenerateModelCollider(m_model_key, m_model_scale);
+
         case CollisionShapeType::HEIGHTMAP:
             if (Lil::Assets::TextureExists(m_heightmap_texture_key)) {
                 Image image = Lil::Assets::GetTextureImage(m_heightmap_texture_key);
@@ -87,13 +91,19 @@ void ColliderComponent::RebuildShapes()
 {
     if (m_body_id.IsInvalid()) return;
 
+    m_built_shape_count = m_shapes.size();
     // In Jolt, combine all component shapes into a compound shape
     JPH::StaticCompoundShapeSettings compound_settings;
-    for (const auto& shape : m_shapes) {
+    for (auto& shape : m_shapes) {
+        shape.m_needs_rebuild = false;
+        if (shape.m_type == CollisionShapeType::MODEL)
+            shape.m_model_revision = Lil::Assets::ModelRevision(shape.m_model_key);
+        auto child = shape.CreateJoltShape();
+        if (!child) continue;
         compound_settings.AddShape(
             JphVector3(shape.m_local_position),
             JphQuat(shape.m_local_rotation),
-            shape.CreateJoltShape()
+            child
         );
     }
     if (m_shapes.empty()) {
@@ -101,6 +111,12 @@ void ColliderComponent::RebuildShapes()
             JPH::Vec3(0, 0, 0),
             JPH::Quat(0, 0, 0, 1),
             new JPH::SphereShape(0.5f));
+    }
+
+    if (compound_settings.mSubShapes.empty()) {
+        // All selected models are unavailable. Discard any previous collider.
+        Lil::Physics().GetBodyInterface().SetShape(m_body_id, new JPH::EmptyShape(), true, JPH::EActivation::DontActivate);
+        return;
     }
 
     auto shape_result = compound_settings.Create();
@@ -134,12 +150,13 @@ void ColliderComponent::LayoutUpdate() {
         bi.SetAngularVelocity(m_body_id, JphVector3(m_angular_velocity));
     }
     
-    bool rebuild = false;
+    bool rebuild = m_built_shape_count != m_shapes.size();
     for (auto& shape : m_shapes) {
         rebuild |= shape.m_needs_rebuild;
-        shape.m_needs_rebuild = false;
+        if (shape.m_type == CollisionShapeType::MODEL)
+            rebuild |= shape.m_model_revision != Lil::Assets::ModelRevision(shape.m_model_key);
     }
-    
+
     if (rebuild) RebuildShapes();
 }
 

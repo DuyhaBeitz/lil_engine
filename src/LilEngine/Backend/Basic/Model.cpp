@@ -18,6 +18,21 @@ namespace Lil::Assets {
         if (auto* model = Backend::GetRaylibModel(handle))
             LIL3D_DrawModelPro(*model, Backend::ComposeTransform(pos, rot, scale));
     }
+    std::vector<Vector3> ModelVertices(const Model& handle) {
+        auto* model = Backend::GetRaylibModel(handle);
+        if (!model) return {};
+        std::vector<Vector3> points;
+        for (int i = 0; i < model->meshCount; ++i) {
+            const auto& mesh = model->meshes[i].mesh;
+            if (!mesh.vertices) return {};
+            for (int j = 0; j < mesh.vertexCount; ++j) {
+                const float* p = mesh.vertices + 3*j;
+                points.push_back({p[0], p[1], p[2]});
+            }
+        }
+        return points;
+    }
+
     BoundingBox ModelAABB(Model handle) {
         auto* model = Backend::GetRaylibModel(handle);
         return model ? model->aabb : BoundingBox{};

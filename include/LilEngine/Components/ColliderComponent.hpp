@@ -9,7 +9,7 @@
 #include "Assets.hpp"
 #include <list>
 
-enum class CollisionShapeType : uint8_t { SPHERE = 0, BOX, HEIGHTMAP, COUNT };
+enum class CollisionShapeType : uint8_t { SPHERE = 0, BOX, HEIGHTMAP, MODEL, COUNT };
 enum class BodyType : int8_t { STATIC = 0, KINEMATIC, DYNAMIC, COUNT };
 
 JPH::EMotionType GetJoltMotionType(BodyType type);
@@ -28,6 +28,10 @@ public:
     Lil::Assets::Texture m_heightmap_texture_key;
     Vector3 m_map_size = Vector3{1.0f, 1.0f, 1.0f};
 
+    Lil::Assets::Model m_model_key;
+    Vector3 m_model_scale = {1, 1, 1};
+    uint64_t m_model_revision = 0;
+
     JPH::RefConst<JPH::Shape> CreateJoltShape() const;
     bool m_needs_rebuild = true;
 };
@@ -35,6 +39,7 @@ public:
 class ColliderComponent : public Component {
 private:
     JPH::BodyID m_body_id;
+    size_t m_built_shape_count = 0;
 
 public:
     LIL_REFLECTABLE()
@@ -70,7 +75,9 @@ LIL_REFLECT(CollisionShape, bases<>,
     field(m_radius),
     field(m_half_extends),
     field(m_heightmap_texture_key),
-    field(m_map_size)
+    field(m_map_size),
+    field(m_model_key),
+    field(m_model_scale)
 )
 LIL_SER_BEGIN(CollisionShape)
 LIL_SER_FIELD(m_type)
@@ -80,6 +87,10 @@ LIL_SER_FIELD(m_radius)
 LIL_SER_FIELD(m_half_extends)
 LIL_SER_FIELD(m_heightmap_texture_key)
 LIL_SER_FIELD(m_map_size)
+if (m_type == CollisionShapeType::MODEL) {
+    LIL_SER_FIELD(m_model_key)
+    LIL_SER_FIELD(m_model_scale)
+}
 LIL_SER_END()
 
 LIL_REFLECT_EX(std::vector<CollisionShape>, bases<>, std_vector_CollisionShape)

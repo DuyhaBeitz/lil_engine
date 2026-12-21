@@ -67,6 +67,33 @@ default and maps compact lists to used materials. For ambiguous legacy lists,
 check the assignments on the original backend before resaving. Reordering
 materials in the source file itself changes their identities.
 
+### Model colliders
+
+In **ColliderComponent**, add a shape and select **Model (convex hull)**.
+Choose a loaded model and set its scale to match the visual model. Use the
+shape's local position and rotation to align it. The hull encloses all meshes
+in their original pose and fills gaps and concavities. For an archway or
+other open structure, use several shapes or separate simplified models.
+
+In **VehicleConfig**, select a body-only model in **chassis_model** and adjust
+**chassis_scale**. The wheel mounts still use the vehicle dimensions. Wheels
+included in the selected file become part of the hull. Leave the model at
+`None` to keep the box chassis.
+
+After physics initialization and model loading, the same shape is available
+to game code through the physics system.
+
+```cpp
+auto hull = Lil::Physics().GenerateModelCollider("cars/body.glb", {1, 1, 1});
+if (hull) {
+    // Use hull as the shape in Jolt body creation settings.
+}
+```
+
+The engine caches one hull per model revision and shares it across scales.
+Scenes save the source key and scale. If a solid hull cannot be built, the
+API returns null, components skip that shape, and vehicles use the box.
+
 ### Asset integration tests
 
 Build the optional `asset_tests` target in each desktop build with

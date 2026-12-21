@@ -1,4 +1,7 @@
 #include "Physics.hpp"
+#include "Assets/Model.hpp"
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <cmath>
 #include <thread>
 
 void PhysicsSystem::Init() {
@@ -35,6 +38,41 @@ void PhysicsSystem::Init() {
 	JPH::BodyInterface &body_interface = m_physics_system->GetBodyInterface();
 
     m_debug_renderer = std::make_unique<RaylibJoltDebugRenderer>();
+}
+
+JPH::RefConst<JPH::Shape> PhysicsSystem::GenerateModelCollider(const Lil::Assets::Model& model, Vector3 scale) {
+    const auto revision = Lil::Assets::ModelRevision(model);
+    if (!revision) {
+        m_model_hulls.erase(model.Key());
+        return nullptr;
+    }
+
+    auto valid = [](float x) { return std::isfinite(x) && std::abs(x) > 1.0e-6f; };
+    if (!valid(scale.x) || !valid(scale.y) || !valid(scale.z)) return nullptr;
+
+    auto& cached = m_model_hulls[model.Key()];
+    if (cached.revision != revision) {
+        cached = {revision, nullptr};
+        auto vertices = Lil::Assets::ModelVertices(model);
+        JPH::ConvexHullShapeSettings settings;
+        settings.mPoints.reserve(vertices.size());
+        for (const auto& v : vertices) {
+            if (std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z))
+                settings.mPoints.emplace_back(v.x, v.y, v.z);
+        }
+        if (settings.mPoints.size() >= 4) {
+            auto hull = settings.Create();
+            if (hull.IsValid() && hull.Get()->GetVolume() > 0)
+                cached.shape = hull.Get();
+        }
+        if (!cached.shape)
+            TraceLog(LOG_WARNING, "Cannot build a solid convex hull for %s", model.Key().c_str());
+    }
+
+    if (!cached.shape) return nullptr;
+    auto scaled = cached.shape->ScaleShape(JPH::Vec3(scale.x, scale.y, scale.z));
+    if (!scaled.IsValid()) return nullptr;
+    return scaled.Get();
 }
 
 void PhysicsSystem::Step(float delta_time) {
