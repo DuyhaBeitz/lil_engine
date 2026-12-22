@@ -1,4 +1,5 @@
 #include "Render/Frame.hpp"
+#include "Render/Texture3D.hpp"
 #include "../../Render/TexturePass.hpp"
 #include <lil3d/lil3d.h>
 
@@ -38,6 +39,11 @@ namespace Lil::Render {
         BeginTexturePass(*s_camera);
         if (s_target != nullptr) LIL3D_BeginEx(*s_camera, *s_target);
         else                     LIL3D_Begin(*s_camera);
+    }
+
+    void DrawDecal(const Assets::Texture& key, const Transform& t) {
+        if (const auto* texture = Assets::GetTextureData(key))
+            LIL3D_DrawDecal(*texture, t);
     }
 
     void EndScene() {

@@ -4,6 +4,7 @@
 #include "Character.hpp"
 #include "Heightmap.hpp"
 #include "Vehicle.hpp"
+#include "Components/DecalComponent.hpp"
 #include "Components/LightComponent.hpp"
 #include "Components/AnimatedModelComponent.hpp"
 #include "Components/InstancedModelComponent.hpp"

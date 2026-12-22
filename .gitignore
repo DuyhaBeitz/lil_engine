@@ -1,5 +1,6 @@
 build/
 build-basic/
+build-adv/
 web-build/
 android-build*/
 dist/

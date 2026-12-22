@@ -104,6 +104,13 @@ in the texture key field. It shares emission, motion, lifetime, size and
 playback controls with **ParticleEmitterComponent**. Particles are square
 billboards. Their color and opacity interpolate from start to end.
 
+### Decals
+
+Add **DecalComponent** and choose a texture in the editor or call
+`SetTexture(handle)`. The component's world transform centers and rotates
+the decal. Local X and Z scale set its width and height. Both backends
+project onto opaque geometry inside the box. Y scale sets projection depth.
+
 ### Model colliders
 
 In **ColliderComponent**, add a shape and select **Model (convex hull)**.

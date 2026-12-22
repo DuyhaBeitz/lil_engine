@@ -1,4 +1,5 @@
 #include "Render/Frame.hpp"
+#include "Render/Texture3D.hpp"
 #include "../../Render/TexturePass.hpp"
 #include <r3d/r3d.h>
 #include <rlgl.h>
@@ -41,6 +42,15 @@ namespace Lil::Render {
             .viewport = s_viewport
         };
         R3D_BeginPro(view);
+    }
+
+    void DrawDecal(const Assets::Texture& key, const Transform& t) {
+        const auto* texture = Assets::GetTextureData(key);
+        if (!texture || !texture->id || !t.scale.x || !t.scale.y || !t.scale.z) return;
+
+        R3D_Decal decal = R3D_DECAL_BASE;
+        decal.albedo.texture = *texture;
+        R3D_DrawDecalEx(decal, t.translation, t.rotation, t.scale);
     }
 
     void EndScene() {

@@ -5,6 +5,9 @@
 #include <span>
 
 namespace Lil::Render {
+    // Local X/Z span the image. Y is the projection depth.
+    void DrawDecal(const Assets::Texture& texture, const Transform& transform);
+
     // Call between BeginScene and EndScene. The quad is centered in the local
     // XY plane. Scale X/Y specify its full width/height in world units.
     void DrawTexture3D(const Assets::Texture& texture, const Transform& transform, Color tint = WHITE);

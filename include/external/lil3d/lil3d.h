@@ -455,6 +455,9 @@ LIL3D_API RayCollision LIL3D_GetRayCollisionModel(Ray ray, LIL3D_Model model, Ma
 /* Draw (valid between LIL3D_Begin* and LIL3D_End)                            */
 /* ========================================================================== */
 
+/** Project onto opaque surfaces inside the transformed unit box. UVs follow local X/Z. */
+LIL3D_API void LIL3D_DrawDecal(Texture2D texture, Transform transform);
+
 LIL3D_API void LIL3D_DrawMesh(LIL3D_Mesh mesh, LIL3D_Material material, Vector3 position, float scale);
 LIL3D_API void LIL3D_DrawMeshEx(LIL3D_Mesh mesh, LIL3D_Material material, Vector3 position, Quaternion rotation, Vector3 scale);
 LIL3D_API void LIL3D_DrawMeshPro(LIL3D_Mesh mesh, LIL3D_Material material, Matrix transform);
@@ -599,6 +602,7 @@ typedef struct lil3d_light {
 typedef struct lil3d_lit_program {
     Shader shader;
     Material material;                  /* raylib Material used to feed DrawMesh */
+    int locDecalEnabled, locWorldToDecal;
     int locAmbient, locAlpha, locEmission, locLightCount;
     int locLightPos, locLightDir, locLightColor, locLightParams, locLightShadow;
     int locShadowMat[LIL3D_SHADOW_SLOTS];
@@ -623,6 +627,12 @@ typedef struct lil3d_frustum {
     float p[6][4];                      /* plane normals (unnormalised) + d, inside = dot(n,x) + d >= 0 */
     int count;                          /* planes to test (4 = sides only, 6 = all) */
 } lil3d_frustum;
+
+typedef struct lil3d_decal {
+    Texture2D texture;
+    Matrix worldToDecal;
+    BoundingBox bounds;
+} lil3d_decal;
 
 typedef struct lil3d_drawcall {
     LIL3D_Mesh mesh;
@@ -665,6 +675,7 @@ typedef struct lil3d_context {
     Camera3D camera;
     RenderTexture2D target;
 
+    lil3d_decal* decals;  int decalCount, decalCap;
     lil3d_drawcall* draws;  int drawCount, drawCap;
     lil3d_drawcall** sortList;  int sortCap;
 
@@ -878,6 +889,9 @@ static const char* const lil3d_fs_lit = LIL3D_GLSL(
     varying vec3 vNormal;
     varying vec2 vUV;
 
+    uniform bool uDecalEnabled;
+    uniform mat4 uWorldToDecal;
+    uniform sampler2D uDecal;
     uniform sampler2D texture0;
     uniform vec4 colDiffuse;
     uniform float uAlphaCutoff;
@@ -986,6 +1000,13 @@ static const char* const lil3d_fs_lit = LIL3D_GLSL(
     {
         vec4 albedo = texture2D(texture0, vUV)*colDiffuse;
         if (albedo.a < uAlphaCutoff) discard;
+
+        if (uDecalEnabled)
+        {
+            vec3 local = (uWorldToDecal*vec4(vWorldPos, 1.0)).xyz;
+            if (any(greaterThan(abs(local), vec3(0.5)))) discard;
+            albedo = texture2D(uDecal, local.xz + 0.5);
+        }
 
         vec3 base = albedo.rgb*albedo.rgb;                      // ~sRGB -> linear
         vec3 N = normalize(vNormal);
@@ -1271,7 +1292,10 @@ static bool lil3d_load_lit(lil3d_lit_program* p, bool instanced, const char* def
 
     /* Shadow maps ride on the material "maps" array so DrawMesh binds/unbinds them
      * (slots 1..4 are plain 2D maps: METALNESS, NORMAL, ROUGHNESS, OCCLUSION). The lit shader
-     * samples nothing else: no ORM map, no sky cubemap. */
+     * uses slot 5 for the decal during receiver redraws. */
+    p->locDecalEnabled = GetShaderLocation(*s, "uDecalEnabled");
+    p->locWorldToDecal = GetShaderLocation(*s, "uWorldToDecal");
+    s->locs[SHADER_LOC_MAP_EMISSION] = GetShaderLocation(*s, "uDecal");
     s->locs[SHADER_LOC_MAP_ALBEDO]    = GetShaderLocation(*s, "texture0");
     s->locs[SHADER_LOC_MAP_METALNESS] = GetShaderLocation(*s, "uShadow0");
     s->locs[SHADER_LOC_MAP_NORMAL]    = GetShaderLocation(*s, "uShadow1");
@@ -1454,6 +1478,7 @@ void LIL3D_Close(void)
 
     free(lil3d_ctx.lights);
     free(lil3d_ctx.candidates);
+    free(lil3d_ctx.decals);
     free(lil3d_ctx.draws);
     free(lil3d_ctx.sortList);
     memset(&lil3d_ctx, 0, sizeof(lil3d_ctx));
@@ -2390,6 +2415,22 @@ static void lil3d_push_draw(LIL3D_Mesh mesh, LIL3D_Material material, Matrix tra
     dc->sortKey = Vector3DistanceSqr(center, lil3d_ctx.camera.position);
 }
 
+void LIL3D_DrawDecal(Texture2D texture, Transform transform)
+{
+    lil3d_context* c = &lil3d_ctx;
+    if (!c->inFrame || !texture.id || !transform.scale.x || !transform.scale.y || !transform.scale.z) return;
+    lil3d_decal* grown = (lil3d_decal*)lil3d_grow_array(c->decals, &c->decalCap, c->decalCount + 1, sizeof(lil3d_decal));
+    if (!grown) return;
+    c->decals = grown;
+
+    Matrix world = lil3d_trs(transform);
+    BoundingBox unit = { {-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f} };
+    lil3d_decal* decal = &c->decals[c->decalCount++];
+    decal->texture = texture;
+    decal->worldToDecal = MatrixInvert(world);
+    decal->bounds = lil3d_transform_aabb(unit, world);
+}
+
 static Matrix lil3d_compose(Vector3 position, Quaternion rotation, Vector3 scale)
 {
     return MatrixMultiply(MatrixMultiply(MatrixScale(scale.x, scale.y, scale.z), QuaternionToMatrix(rotation)),
@@ -2566,6 +2607,34 @@ static void lil3d_draw_lit(const lil3d_drawcall* dc)
     lil3d_apply_material_state(m);
     LIL3D_STAT(lil3d_stat_draw(dc, &lil3d_ctx.stats.drawCalls, &lil3d_ctx.stats.triangles));
     lil3d_submit(p->shader, &p->material, dc, p->locInstanceBase);
+
+    /* Replay the same vertices with depth writes off. The lit shader preserves
+     * receiver cutouts, lighting and shadows, including for instanced meshes. */
+    if (m->blendMode != LIL3D_BLEND_OPAQUE || !lil3d_ctx.decalCount) return;
+    int enabled = 0;
+    for (int i = 0; i < lil3d_ctx.decalCount; ++i)
+    {
+        const lil3d_decal* decal = &lil3d_ctx.decals[i];
+        if (dc->hasBounds && !CheckCollisionBoxes(dc->bounds, decal->bounds)) continue;
+        if (!enabled)
+        {
+            LIL3D_Material overlay = *m;
+            overlay.blendMode = LIL3D_BLEND_ALPHA;
+            lil3d_apply_material_state(&overlay);
+            enabled = 1;
+            SetShaderValue(p->shader, p->locDecalEnabled, &enabled, SHADER_UNIFORM_INT);
+        }
+        p->material.maps[MATERIAL_MAP_EMISSION].texture = decal->texture;
+        SetShaderValueMatrix(p->shader, p->locWorldToDecal, decal->worldToDecal);
+        LIL3D_STAT(lil3d_stat_draw(dc, &lil3d_ctx.stats.drawCalls, &lil3d_ctx.stats.triangles));
+        lil3d_submit(p->shader, &p->material, dc, p->locInstanceBase);
+    }
+    if (enabled)
+    {
+        enabled = 0;
+        SetShaderValue(p->shader, p->locDecalEnabled, &enabled, SHADER_UNIFORM_INT);
+        p->material.maps[MATERIAL_MAP_EMISSION].texture = (Texture2D){0};
+    }
 }
 
 static void lil3d_draw_depth(const lil3d_drawcall* dc)
@@ -2993,6 +3062,7 @@ void LIL3D_BeginEx(Camera3D camera, RenderTexture2D target)
     lil3d_ctx.camera = camera;
     lil3d_ctx.target = target;
     lil3d_ctx.hasTarget = (target.id != 0);
+    lil3d_ctx.decalCount = 0;
     lil3d_ctx.drawCount = 0;
     LIL3D_STAT(memset(&lil3d_ctx.stats, 0, sizeof(lil3d_ctx.stats)));
     lil3d_ctx.inFrame = true;

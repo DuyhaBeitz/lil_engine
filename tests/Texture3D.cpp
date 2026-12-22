@@ -1,3 +1,4 @@
+#include "Components/DecalComponent.hpp"
 #include "Components/ParticleEmitterComponent.hpp"
 #include "Components/TextureParticleEmitterComponent.hpp"
 #include "Render/Frame.hpp"
@@ -105,6 +106,40 @@ int main() {
     });
     Check(!ColorIsEqual(GetImageColor(image, 64, 64), MAGENTA), "scene depth lost");
     UnloadImage(image);
+
+    // Center the projector inside the cube so a flat quad would be occluded.
+    DecalComponent decal;
+    decal.SetTexture(key);
+    decal.SetTransform({{0.47f, 0, -0.25f}, QuaternionFromAxisAngle({0, 0, 1}, -PI/2), {0.8f, 0.1f, 0.4f}});
+    auto drawReceiver = [&] {
+#ifdef TEST_R3D
+        R3D_ENVIRONMENT_SET(ambient.color, WHITE);
+        R3D_ENVIRONMENT_SET(background.color, BLACK);
+        auto material = R3D_GetDefaultMaterial();
+        material.albedo.color = BLACK;
+        R3D_DrawMesh(cube, material, {}, 1);
+#else
+        LIL3D_GetEnvironment()->ambient.color = WHITE;
+        auto material = LIL3D_GetDefaultMaterial();
+        material.albedo.color = BLACK;
+        LIL3D_DrawMesh(cube, material, {}, 1);
+#endif
+        decal.Draw();
+    };
+    image = frame(drawReceiver);
+    Check(GetImageColor(image, 73, 64).r > 100, "rotated decal");
+    Check(GetImageColor(image, 55, 64).r < 50, "decal position");
+    Check(GetImageColor(image, 73, 81).r < 50, "decal size");
+    UnloadImage(image);
+
+    decal.SetPosition({0.8f, 0, -0.25f});
+    image = frame(drawReceiver);
+    Check(GetImageColor(image, 73, 64).r < 50, "receiver outside decal depth");
+    UnloadImage(image);
+
+    image = frame([&] { decal.Draw(); });
+    Check(GetImageColor(image, 74, 64).r < 100, "decal floating without a receiver");
+    UnloadImage(image);
 #ifdef TEST_R3D
     R3D_UnloadMesh(cube);
 #else
@@ -115,10 +150,12 @@ int main() {
     model.SetModel("ball.glb");
     model.m_spawn_rate = 17;
     std::stringstream json;
-    { ArchiveOut out(json); out(model, emitter); }
+    { ArchiveOut out(json); out(model, emitter, decal); }
     ParticleEmitterComponent restored;
     TextureParticleEmitterComponent particles;
-    { ArchiveIn in(json); in(restored, particles); }
+    DecalComponent restoredDecal;
+    { ArchiveIn in(json); in(restored, particles, restoredDecal); }
+    Check(restoredDecal.TextureKey() == key, "decal texture archive");
     Check(restored.ModelKey() == model.ModelKey() && restored.m_spawn_rate == 17, "model emitter archive");
     Check(particles.TextureKey() == key && particles.m_spawn_rate == 0, "texture emitter archive");
     Check(particles.GetTypeInfo().IsA<Component>() && particles.GetTypeInfo().Fields().size() >= 25, "editor fields");

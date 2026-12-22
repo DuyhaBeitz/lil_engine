@@ -26,6 +26,7 @@ set(ENGINE_SOURCES
 
     ${S}/Components/AnimatedModelComponent.cpp
     ${S}/Components/ColliderComponent.cpp
+    ${S}/Components/DecalComponent.cpp
     ${S}/Components/InstancedModelComponent.cpp
     ${S}/Components/LightComponent.cpp
     ${S}/Components/ModelComponent.cpp
