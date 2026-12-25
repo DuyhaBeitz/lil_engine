@@ -55,8 +55,8 @@
  *   - Chunked heightmaps (LIL3D_GenModelHeightmap) are culled per chunk in the camera and shadow passes.
  *   - Draws outside the camera frustum are skipped; opaque draws are sorted by program/state, near to far.
  *   - Shadow maps are cached per light: they are re-rendered only when the light, the visible casters
- *     (mesh, transform, instances) or the shadow view changed. Directional shadow boxes snap in steps of
- *     range/4, so they do not re-render on every camera move. A skinned mesh re-renders when its pose
+ *     (mesh, transform, instances) or the shadow view changed. Directional shadow boxes snap to individual
+ *     shadow-map texels, so camera movement can reduce cache hits. A skinned mesh re-renders when its pose
  *     changed. If you edit mesh vertex buffers yourself, use LIL3D_SetHint(LIL3D_HINT_SHADOW_CACHE, 0).
  *   - Casters are culled per light frustum (per cube face for omni lights).
  *   - Lower LIL3D_MAX_SHADOWS / shadow map sizes / LIL3D_HINT_SHADOW_FILTER for even more speed.
@@ -2872,16 +2872,14 @@ static void lil3d_render_shadow(lil3d_frame* f, int slot)
 
         if (dirLight)
         {
-            /* Ortho box of radius 'range' centred half a range in front of the camera. The centre
-             * snaps to a grid of ~range/4 (a whole number of texels) on all three light axes: no
-             * shimmering, and the shadow map stays valid (cached) until the camera moved that far. */
+            /* Centre the ortho box half a range ahead of the camera. Snap each light-space
+             * axis to one texel to keep the projection stable without large jumps. */
             float R = range;
             Vector3 fwd = lil3d_safe_normalize(Vector3Subtract(cam->target, cam->position), (Vector3){ 0, 0, -1 });
             Vector3 center = Vector3Add(cam->position, Vector3Scale(fwd, R*0.5f));
             Vector3 right = Vector3Normalize(Vector3CrossProduct(dir, up));
             Vector3 upL = Vector3CrossProduct(right, dir);
-            float texel = (2.0f*R)/(float)size;
-            float step = texel*floorf((float)size*0.125f);
+            const float step = (2.0f*R)/(float)size;
             float sx = floorf(Vector3DotProduct(center, right)/step + 0.5f)*step;
             float sy = floorf(Vector3DotProduct(center, upL)/step + 0.5f)*step;
             float sz = floorf(Vector3DotProduct(center, dir)/step + 0.5f)*step;
