@@ -9,9 +9,7 @@
 #include <cctype>
 
 
-// File types accepted by the editor's drag-and-drop importer.
-enum class DroppedFileType {
-    Scene,
+enum class AssetFileType {
     Model,
     Texture,
     Sound,
@@ -19,25 +17,24 @@ enum class DroppedFileType {
     Unsupported
 };
 
-inline DroppedFileType DetectDroppedFileType(const std::string& path) {
+inline AssetFileType DetectAssetFileType(const std::string& path) {
     const std::size_t dot = path.find_last_of('.');
-    if (dot == std::string::npos) return DroppedFileType::Unsupported;
+    if (dot == std::string::npos) return AssetFileType::Unsupported;
 
     std::string extension = path.substr(dot);
     std::transform(extension.begin(), extension.end(), extension.begin(),
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
-    if (extension == ".json") return DroppedFileType::Scene;
-    if (extension == ".glb" || extension == ".gltf") return DroppedFileType::Model;
+    if (extension == ".glb" || extension == ".gltf") return AssetFileType::Model;
     if (extension == ".png" || extension == ".jpg" || extension == ".jpeg")
-        return DroppedFileType::Texture;
+        return AssetFileType::Texture;
     if (extension == ".wav" || extension == ".ogg" || extension == ".mp3")
-        return DroppedFileType::Sound;
+        return AssetFileType::Sound;
     if (extension == ".ttf" || extension == ".otf" ||
         extension == ".fnt" || extension == ".bdf")
-        return DroppedFileType::Font;
+        return AssetFileType::Font;
 
-    return DroppedFileType::Unsupported;
+    return AssetFileType::Unsupported;
 }
 
 // Raylib owns the returned file-path list, so copy its paths before unloading it.
@@ -76,60 +73,12 @@ inline std::vector<std::string> SplitPaths(const char* browse_result) {
     return paths;
 }
 
-inline std::vector<std::string>  BrowseTextureDialog() {   
-    const char* filters[] = { "*.png", "*.jpeg", "*.jpg" };
-    const char* outPath = tinyfd_openFileDialog(
-        "Select Texture",           // Title
-        "",                          // Default path (empty = current directory)
-        3,                          // Number of filters
-        filters,                    // Filter array
-        "Image files",              // Filter description
-        1                           // Allow multiple selections (0 = single)
-    );
-
-    return SplitPaths(outPath);
+inline std::vector<std::string> BrowseAssetFilesDialog() {
+    return SplitPaths(tinyfd_openFileDialog("Import Files", "", 0, nullptr, nullptr, 1));
 }
 
-inline std::vector<std::string> BrowseModelDialog() {
-    const char* filters[] = { "*.glb", "*.gltf" };
-    const char* outPath = tinyfd_openFileDialog(
-        "Select Model",
-        "",
-        2,
-        filters,
-        "Model files",
-        1
-    );
-
-    return SplitPaths(outPath);
-}
-
-inline std::vector<std::string> BrowseSoundDialog() {
-    const char* filters[] = { "*.wav", "*.ogg", "*.mp3" };
-    const char* outPath = tinyfd_openFileDialog(
-        "Select Sound",
-        "",
-        3,
-        filters,
-        "Sound files",
-        1
-    );
-
-    return SplitPaths(outPath);
-}
-
-inline std::vector<std::string> BrowseFontDialog() {
-    const char* filters[] = { "*.ttf", "*.otf", "*.fnt", "*.bdf" };
-    const char* outPath = tinyfd_openFileDialog(
-        "Select Font",
-        "",
-        4,
-        filters,
-        "Font files",
-        1
-    );
-
-    return SplitPaths(outPath);
+inline const char* BrowseAssetFolderDialog() {
+    return tinyfd_selectFolderDialog("Import Folder", "");
 }
 
 inline const char* BrowseSceneDialog() {

@@ -37,8 +37,6 @@ int main() {
 
 */
 
-enum class DroppedFileType;
-
 namespace Lil {
     class Editor {
     public:
@@ -116,10 +114,10 @@ namespace Lil {
         void HandleViewportInput();
         void DrawViewport();
 
-        std::string m_asset_directory;
-        char m_new_folder[256] = {};
+        std::vector<std::string> m_asset_files;
+        double m_next_asset_scan = 0;
         void ImportAsset(const std::string& path);
-        void DrawAssetDirectory(DroppedFileType acceptedType);
+        void RefreshAssetFiles();
         void DrawResources();
 
         void DrawEnvironment();

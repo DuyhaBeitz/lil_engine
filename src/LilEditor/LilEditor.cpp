@@ -7,6 +7,7 @@
 #include "configparser.hpp"
 #include "Assets/Font.hpp"
 #include <algorithm>
+#include <array>
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -295,7 +296,17 @@ void Lil::Editor::DrawMenuBar() {
             ImGui::EndMenu();
         }
 
-       ImGui::EndMainMenuBar();
+        if (ImGui::BeginMenu("Disk")) {
+            if (ImGui::MenuItem("Import Files...")) {
+                for (const auto& path : BrowseAssetFilesDialog()) ImportAsset(path);
+            }
+            if (ImGui::MenuItem("Import Folder...")) {
+                if (auto path = BrowseAssetFolderDialog()) ImportAsset(path);
+            }
+            ImGui::EndMenu();
+        }
+
+        ImGui::EndMainMenuBar();
     }
 }
 
@@ -482,13 +493,7 @@ void Lil::Editor::Update(float delta_time, float physics_step_time) {
     Lil::Engine::Get().Update(delta_time, physics_step_time);
     Lil::Environment().Update();
 
-    for (const auto& path : CollectDroppedFiles()) {
-        std::error_code error;
-        if (!fs::is_directory(path, error) && DetectDroppedFileType(path) == DroppedFileType::Scene)
-            LoadScene(path);
-        else
-            ImportAsset(path);
-    }
+    for (const auto& path : CollectDroppedFiles()) ImportAsset(path);
 
     // typing into a text field: no editor shortcuts
     if (io.WantTextInput) return;
@@ -636,141 +641,101 @@ void Lil::Editor::DrawViewport() {
     ImGui::End();
 }
 
-// Only explicitly dropped scene files open a scene. JSON inside an asset
-// pack belongs to the pack, just like buffers and other companion files.
-static bool LoadAssetFile(const std::string& key) {
-    using namespace Lil::Assets;
-    std::string path = AssetPath(key);
-    switch (DetectDroppedFileType(key)) {
-        case DroppedFileType::Model:
-            ModelAdd(key, path);
-            return ModelExists(key);
-        case DroppedFileType::Texture:
-            TextureAdd(key, path);
-            return TextureExists(key);
-        case DroppedFileType::Sound:
-            SoundAdd(key, path);
-            return SoundExists(key);
-        case DroppedFileType::Font:
-            FontAdd(key, path, default_font_settings);
-            return FontExists(key);
-        default:
-            return true; // copied only
-    }
-}
-
 void Lil::Editor::ImportAsset(const std::string& path) {
     try {
-        if (fs::is_directory(path)) {
-            auto keys = Assets::ImportFolder(path, m_asset_directory);
-            int failed = 0;
-            for (const auto& key : keys) {
-                if (!LoadAssetFile(key)) ++failed;
-            }
-            Notify("Imported " + std::to_string(keys.size()) + " files from " + NameFromPath(path));
-            if (failed) Notify("Failed to load " + std::to_string(failed) + " assets");
+        const auto source = fs::canonical(path);
+        const auto key = Assets::AssetKey(source.generic_string());
+        const fs::path root = "assets";
+        std::error_code error;
+        if (fs::equivalent(source, root, error) || fs::equivalent(source, root / key, error)) {
+            Notify("Already on disk: " + key);
+        }
+        else if (fs::is_directory(source)) {
+            auto keys = Assets::ImportFolder(source.string());
+            Notify("Imported " + std::to_string(keys.size()) + " files from " + key);
         }
         else {
-            std::string key = Assets::ImportFile(path, m_asset_directory);
-            Notify((LoadAssetFile(key) ? "Imported " : "Failed to load ") + key);
+            Notify("Imported " + Assets::ImportFile(source.string()));
         }
+        m_next_asset_scan = 0;
     }
     catch (const std::exception& e) {
         Notify(std::string("Import failed: ") + e.what());
     }
 }
 
-void Lil::Editor::DrawAssetDirectory(DroppedFileType acceptedType) {
-    ImGui::SeparatorText("Project folders");
-    if (!m_asset_directory.empty()) {
-        if (ImGui::Button("Up"))
-            m_asset_directory = fs::path(m_asset_directory).parent_path().generic_string();
-        ImGui::SameLine();
-    }
-    ImGui::TextWrapped("assets/%s", m_asset_directory.c_str());
-    ImGui::Spacing();
-    if (ImGui::Button("New folder")) {
-        m_new_folder[0] = 0;
-        ImGui::OpenPopup("Create folder");
-    }
-    if (ImGui::BeginPopup("Create folder")) {
-        ImGui::InputText("Name", m_new_folder, sizeof(m_new_folder));
-        if (ImGui::Button("Create") && m_new_folder[0]) {
-            try {
-                std::string key = m_asset_directory.empty() ? m_new_folder : m_asset_directory + "/" + m_new_folder;
-                Assets::CreateDirectory(key);
-                m_asset_directory = key;
-                ImGui::CloseCurrentPopup();
-            }
-            catch (const std::exception& e) { Notify(e.what()); }
-        }
-        ImGui::EndPopup();
-    }
-    if (ImGui::GetContentRegionAvail().x > 16 * ImGui::GetFontSize()) ImGui::SameLine();
-    if (ImGui::Button("Import folder")) {
-        if (auto path = tinyfd_selectFolderDialog("Import folder", "")) ImportAsset(path);
-    }
+void Lil::Editor::RefreshAssetFiles() {
+    const double now = GetTime();
+    if (now < m_next_asset_scan) return;
+    m_next_asset_scan = now + 1;
+    m_asset_files.clear();
 
-    ImGui::Separator();
+    const fs::path root = "assets";
     std::error_code error;
-    fs::path root = fs::path("assets") / m_asset_directory;
-    std::set<std::string> folders, files;
-    for (fs::directory_iterator it(root, error), end; it != end && !error; it.increment(error)) {
-        if (it->is_symlink(error)) continue;
-        const auto name = it->path().filename().string();
-        if (it->is_directory(error)) folders.insert(name);
-        else if (it->is_regular_file(error) && DetectDroppedFileType(name) == acceptedType)
-            files.insert(name);
-    }
-    for (const auto& folder : folders) {
-        if (ImGui::Selectable((ICON_FA_FOLDER " " + folder).c_str())) {
-            m_asset_directory = (fs::path(m_asset_directory) / folder).generic_string();
-            return;
+    if (fs::is_symlink(root, error)) return;
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
+         it != end && !error; it.increment(error)) {
+        std::error_code entry_error;
+        if (!it->is_symlink(entry_error) && it->is_regular_file(entry_error)) {
+            auto key = it->path().lexically_relative(root).generic_string();
+            if (!IsAssetGenerated(key) && DetectAssetFileType(key) != AssetFileType::Unsupported)
+                m_asset_files.push_back(std::move(key));
         }
     }
-    if (!files.empty() && ImGui::TreeNode("Files on disk")) {
-        for (const auto& file : files) {
-            ImGui::PushID(file.c_str());
-            if (ImGui::SmallButton("Load")) ImportAsset((root / file).string());
-            ImGui::SameLine();
-            ImGui::TextUnformatted(file.c_str());
-            ImGui::PopID();
-        }
-        ImGui::TreePop();
-    }
+    std::sort(m_asset_files.begin(), m_asset_files.end());
 }
 
 void Lil::Editor::DrawResources() {
-    auto panel = [&]<class Handle, class Settings>(const char* title, DroppedFileType acceptedType,
-                                                 const char* importLabel, auto browse,
-                                                 std::unordered_map<Handle, Settings>& assets, auto drawAsset) {
+    static std::array<ImGuiTextFilter, static_cast<size_t>(AssetFileType::Unsupported)> filters;
+    auto panel = [&]<class Handle, class Settings>(const char* title, AssetFileType type,
+                                                 std::unordered_map<Handle, Settings>& assets,
+                                                 auto exists, auto load, auto drawAsset) {
         ImGui::SetNextWindowSize(ImVec2(760, 460), ImGuiCond_FirstUseEver);
         if (!ImGui::Begin(title)) {
             ImGui::End();
             return;
         }
 
-        // Keep navigation visible while scrolling through previews and settings.
         ImVec2 space = ImGui::GetContentRegionAvail();
         bool wide = space.x >= 42 * ImGui::GetFontSize();
-        float width = std::clamp(space.x * 0.28f, 16 * ImGui::GetFontSize(), 22 * ImGui::GetFontSize());
+        float width = std::clamp(space.x * 0.32f, 16 * ImGui::GetFontSize(), 24 * ImGui::GetFontSize());
         ImVec2 size = wide ? ImVec2(width, 0) : ImVec2(0, space.y * 0.4f);
-        if (ImGui::BeginChild("Browser", size, ImGuiChildFlags_Borders))
-            DrawAssetDirectory(acceptedType);
+        if (ImGui::BeginChild("On Disk", size, ImGuiChildFlags_Borders)) {
+            RefreshAssetFiles();
+            ImGui::SeparatorText("On Disk");
+            auto& filter = filters[static_cast<size_t>(type)];
+            filter.Draw("Search", -ImGui::CalcTextSize("Search").x - ImGui::GetStyle().ItemSpacing.x);
+            bool visible = false;
+            for (const auto& key : m_asset_files) {
+                if (DetectAssetFileType(key) != type || !filter.PassFilter(key.c_str())) continue;
+                visible = true;
+                ImGui::PushID(key.c_str());
+                Handle handle(key);
+                if (exists(handle)) ImGui::TextDisabled("Loaded");
+                else if (ImGui::SmallButton("Load")) {
+                    try {
+                        load(handle, Assets::AssetPath(key));
+                        if (!exists(handle)) Notify("Failed to load " + key);
+                    }
+                    catch (const std::exception& e) {
+                        Notify("Failed to load " + key + " (" + e.what() + ")");
+                    }
+                }
+                ImGui::SameLine();
+                ImGui::TextWrapped("%s", key.c_str());
+                ImGui::PopID();
+            }
+            if (!visible) ImGui::TextDisabled("No matching files");
+        }
         ImGui::EndChild();
         if (wide) ImGui::SameLine();
 
         if (ImGui::BeginChild("Resources")) {
-            ImGui::SeparatorText("Imported in this folder");
-            if (ImGui::Button(importLabel)) {
-                for (const auto& path : browse()) ImportAsset(path);
-            }
-
-            std::vector<Handle> imported, generated;
+            ImGui::SeparatorText("Loaded");
+            std::vector<Handle> loaded, generated;
             for (const auto& [handle, _] : assets) {
-                if (!handle.IsSet()) continue;
-                if (IsAssetGenerated(handle.Key())) generated.push_back(handle);
-                else if (fs::path(handle.Key()).parent_path() == m_asset_directory) imported.push_back(handle);
+                if (!handle.IsSet() || !exists(handle)) continue;
+                (IsAssetGenerated(handle.Key()) ? generated : loaded).push_back(handle);
             }
 
             auto drawGroup = [&](std::vector<Handle>& handles) {
@@ -780,14 +745,14 @@ void Lil::Editor::DrawResources() {
                 for (const auto& handle : handles) {
                     auto& settings = assets.at(handle);
                     ImGui::PushID(&settings);
-                    m_editor.SetCurrentObjectName(IsAssetGenerated(handle.Key()) ? handle.Key() : NameFromPath(handle.Key()));
+                    m_editor.SetCurrentObjectName(handle.Key());
                     drawAsset(handle, settings);
                     ImGui::PopID();
                 }
             };
 
-            if (imported.empty()) ImGui::TextDisabled("No %s in this folder", TextToLower(title));
-            drawGroup(imported);
+            if (loaded.empty()) ImGui::TextDisabled("No loaded %s", TextToLower(title));
+            drawGroup(loaded);
             if (!generated.empty()) {
                 ImGui::Spacing();
                 ImGui::Separator();
@@ -802,9 +767,10 @@ void Lil::Editor::DrawResources() {
         ImGui::End();
     };
 
-    panel("Models", DroppedFileType::Model, ICON_FA_PLUS " Import model", BrowseModelDialog, Assets::ModelSettingsMap(),
+    panel("Models", AssetFileType::Model, Assets::ModelSettingsMap(), Assets::ModelExists,
+        [](const Assets::Model& handle, const std::string& path) { Assets::ModelAdd(handle, path); },
         [&](const Assets::Model& handle, ModelSettings& settings) {
-            if (Assets::ModelExists(handle) && !IsAssetGenerated(handle.Key()) && !Assets::AnimationLibExists(handle.Key())) {
+            if (!IsAssetGenerated(handle.Key()) && !Assets::AnimationLibExists(handle.Key())) {
                 if (ImGui::Button("Load animations")) Assets::AnimationLibAdd(Assets::AssetPath(handle.Key()));
                 ImGui::SameLine();
             }
@@ -812,7 +778,8 @@ void Lil::Editor::DrawResources() {
             Assets::ApplyModelSettings(handle);
         });
 
-    panel("Textures", DroppedFileType::Texture, ICON_FA_PLUS " Import texture", BrowseTextureDialog, Assets::TextureSettingsMap(),
+    panel("Textures", AssetFileType::Texture, Assets::TextureSettingsMap(), Assets::TextureExists,
+        [](const Assets::Texture& handle, const std::string& path) { Assets::TextureAdd(handle, path); },
         [&](const Assets::Texture& handle, TextureSettings& settings) {
             Texture2D* texture = Assets::GetTextureData(handle);
             if (texture && texture->id) {
@@ -823,7 +790,8 @@ void Lil::Editor::DrawResources() {
             if (texture) Assets::ApplyTextureSettings(handle);
         });
 
-    panel("Sounds", DroppedFileType::Sound, ICON_FA_PLUS " Import sound", BrowseSoundDialog, Assets::SoundSettingsMap(),
+    panel("Sounds", AssetFileType::Sound, Assets::SoundSettingsMap(), Assets::SoundExists,
+        [](const Assets::Sound& handle, const std::string& path) { Assets::SoundAdd(handle, path); },
         [&](const Assets::Sound& handle, SoundSettings& settings) {
             auto* sound = Assets::GetSoundData(handle);
             ImGui::BeginDisabled(!sound);
@@ -836,7 +804,8 @@ void Lil::Editor::DrawResources() {
             if (sound) Assets::ApplySoundSettings(handle);
         });
 
-    panel("Fonts", DroppedFileType::Font, ICON_FA_PLUS " Import font", BrowseFontDialog, Assets::FontSettingsMap(),
+    panel("Fonts", AssetFileType::Font, Assets::FontSettingsMap(), Assets::FontExists,
+        [](const Assets::Font& handle, const std::string& path) { Assets::FontAdd(handle, path, Assets::default_font_settings); },
         [&](const Assets::Font& handle, FontSettings& settings) {
             if (ImGui::Button("Reload " ICON_FA_ARROWS_ROTATE)) Assets::ApplyFontSettings(handle);
             ImGui::SameLine();

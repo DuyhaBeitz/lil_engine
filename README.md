@@ -18,17 +18,15 @@ slashes and include the extension. For example, `cars/red/body.png` and
 `cars/blue/body.png` are distinct texture handles. Existing root-level names
 still work. `None` and the `Gen_` prefix are reserved.
 
-The Models, Textures, Sounds and Fonts panels share the current directory.
-Use **New folder** to create a directory, **Up** to go back, and **Import folder**
-or drag and drop to copy a whole pack into the current directory. The editor
-copies everything before loading the supported files. Use a folder for a glTF
-with external buffers or textures. Manifests and other sidecars stay on disk.
-A JSON file dropped separately still opens as a scene. **Files on disk** lists
-only files supported by the current panel and lets you load them in place.
+Use **Disk → Import Files…**, **Disk → Import Folder…**, or drag and drop to
+copy files into the project’s assets. Import a folder for a glTF with external
+buffers or textures. The folder keeps its hierarchy, manifests, and other
+companion files. Open scenes through **File → Load Scene**.
 
-**Project folders** and **Imported in this folder** scroll independently. The
-browser moves above the imported list in narrow panels. Expand **Generated
-assets** below the imported list to see resources generated across the project.
+In Models, Textures, Sounds, and Fonts, **On Disk** lists files of that type
+from across the project. Choose **Load** to use a file in the engine. **Loaded**
+shows the asset settings and previews. Expand **Generated assets** to inspect
+resources created in memory.
 
 ```cpp
 namespace Assets = Lil::Assets;
@@ -50,9 +48,10 @@ Assets::ModelAdd(Assets::AssetPath("packs/vehicles/car.gltf"));
 `ImportFile(source, directory)` returns a single key. `ImportFolder(source, directory)`
 returns all file keys and keeps the source directory's name. Both create missing
 parent directories. Use `CreateDirectory("ui/icons")` to make an empty folder.
-Files already inside the project keep their paths. External imports reject conflicting destinations with an exception. Identical files can
-be reused. Import packs during development and ship the resulting tree with the
-game. Loading a scene only needs the local copies.
+Files already inside the project keep their paths. External imports reject
+conflicting destinations with an exception. Identical files can be reused.
+Import packs during development and ship the resulting tree with the game.
+Loading a scene uses project copies.
 
 ### Material identity
 
