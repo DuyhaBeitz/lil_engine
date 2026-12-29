@@ -28,6 +28,7 @@ void SceneManager::LoadScene(std::string filename)
     LIL_SER_FIELD(Lil::Environment())
 
     UpdateScene();
+    Lil::World().ResetSimulationTiming(1);
 }
 
 void SceneManager::SaveScene(std::string filename) {

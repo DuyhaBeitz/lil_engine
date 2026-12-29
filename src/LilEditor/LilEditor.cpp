@@ -189,7 +189,7 @@ void Lil::Editor::SaveEditor(std::string filename) {
     a_out(*this);
 }
 
-void Lil::Editor::LoadScene(std::string filename) {
+bool Lil::Editor::LoadScene(std::string filename) {
     TraceLog(LOG_TRACE, "Loading scene from editor");
     try {
         Lil::SceneManager().LoadScene(filename);
@@ -201,7 +201,7 @@ void Lil::Editor::LoadScene(std::string filename) {
         std::string msg = std::string("Failed to load: ") + e.what();
         Notify(msg);
         TraceLog(LOG_ERROR, msg.c_str());
-        return;
+        return false;
     }
 
     try {
@@ -211,8 +211,8 @@ void Lil::Editor::LoadScene(std::string filename) {
         std::string msg = std::string("Failed to load editor info: ") + e.what();
         Notify(msg);
         TraceLog(LOG_ERROR, msg.c_str());
-        return;
     }
+    return true;
 }
 
 void Lil::Editor::SaveScene(std::string filename) {
@@ -317,7 +317,10 @@ void Lil::Editor::Init() {
     SetExitKey(KEY_NULL);
 
     ReadConfig();
-    if (m_loaded_scene != "") LoadScene(m_loaded_scene);
+    if (m_loaded_scene != "" && LoadScene(m_loaded_scene)) {
+        // The first EndDrawing reports the startup load in the second update's delta.
+        Lil::World().ResetSimulationTiming(2);
+    }
 }
 
 void Lil::Editor::DrawInspector() {

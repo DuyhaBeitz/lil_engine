@@ -12,6 +12,7 @@ void World::Clear() {
     DestroyAllActors();
     DestroyAllComponents();
     m_update_ready = false;
+    ResetSimulationTiming(0);
 }
 
 std::unordered_map<uuids::uuid, std::unique_ptr<Actor>> &World::Actors() {return m_actors;}
@@ -170,20 +171,29 @@ void World::Update(float delta_time, float physics_step_time) {
         m_update_ready = true;
     }
 
-    if (m_simulation_going && delta_time > 0.0f) {
-        m_time_accumulator += delta_time;
-        int i = 0;
-        while (m_time_accumulator >= physics_step_time) {
-            m_time_accumulator -= physics_step_time;
-            i++;
+    if (m_simulation_updates_to_skip > 0) {
+        --m_simulation_updates_to_skip;
+    } else if (m_simulation_going) {
+        if (delta_time > 0.0f) {
+            m_time_accumulator += delta_time;
+            int i = 0;
+            while (m_time_accumulator >= physics_step_time) {
+                m_time_accumulator -= physics_step_time;
+                i++;
+            }
+            for (int j = 0; j < i; j++) {
+                Lil::Physics().Step(physics_step_time);
+            }
         }
-        for (int j = 0; j < i; j++) {
-            Lil::Physics().Step(physics_step_time);
-        }
+        for (auto& [key, actor] : m_actors) actor->SimulationUpdate(delta_time);
     }
-    if (m_simulation_going) for (auto& [key, actor] : m_actors) actor->SimulationUpdate(delta_time);
-    
+
     UpdateActorLayout();
+}
+
+void World::ResetSimulationTiming(unsigned int updates_to_skip) {
+    m_time_accumulator = 0.0f;
+    m_simulation_updates_to_skip = updates_to_skip;
 }
 
 void World::UpdateActorLayout() {

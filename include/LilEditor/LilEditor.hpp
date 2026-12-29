@@ -95,7 +95,7 @@ namespace Lil {
         void LoadEditor(std::string filename);
         void SaveEditor(std::string filename);
 
-        void LoadScene(std::string filename);
+        bool LoadScene(std::string filename);
         void SaveScene(std::string filename);
 
         void ClearScene();

@@ -15,6 +15,7 @@ private:
     std::unordered_map<uuids::uuid, std::unique_ptr<Component>> m_components;
     bool m_update_ready = false;
     float m_time_accumulator = 0.0f;
+    unsigned int m_simulation_updates_to_skip = 0;
 
     void PrepareUpdate();
 
@@ -106,6 +107,7 @@ public:
 
     void Draw();
     void Update(float delta_time, float physics_step_time);
+    void ResetSimulationTiming(unsigned int updates_to_skip);
     void DebugDraw();
     void ToggleSimulationGoing();
     bool IsSumulationGoing();
